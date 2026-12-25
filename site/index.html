@@ -9,65 +9,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Real SQLite queries replayed page by page through nine buffer-pool eviction policies.">
-<title>Buffer pool replay</title>
+<title>Bufferpool Replay</title>
 <style>
 :root{
   color-scheme:light dark;
-  --bg:#f7f6f2; --ink:#1c1b19; --ink-2:#55514a; --muted:#6b665e; --line:#0000001f;
-  --rule:color-mix(in srgb,var(--ink) 82%,var(--bg)); --accent:#1f4f7a;
-  --f-display:"Source Serif 4", ui-serif, Georgia, serif;
-  --f-body:"Source Sans 3", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --bg:#f0ede1; --surface:#e6e2d2; --ink:#2a2520; --ink-2:#5a5348; --muted:#665f53; --line:#2a252026;
+  --accent:#1f4f7a;
+  --f-display:"Funnel Display", ui-sans-serif, system-ui, sans-serif;
+  --f-body:"Funnel Display", ui-sans-serif, system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#141413; --ink:#eceae6; --ink-2:#aca79f; --muted:#918c84; --line:#ffffff24; --accent:#8db4dc;
+  --bg:#1d1b17; --surface:#2a2620; --ink:#ede6da; --ink-2:#beb7aa; --muted:#a19a8d; --line:#ede6da29; --accent:#8db4dc;
 }}
 :root[data-theme="dark"]{
   color-scheme:dark;
-  --bg:#141413; --ink:#eceae6; --ink-2:#aca79f; --muted:#918c84; --line:#ffffff24; --accent:#8db4dc;
+  --bg:#1d1b17; --surface:#2a2620; --ink:#ede6da; --ink-2:#beb7aa; --muted:#a19a8d; --line:#ede6da29; --accent:#8db4dc;
 }
 :root[data-theme="light"]{color-scheme:light}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--f-body);font-variant-numeric:tabular-nums;
+/* one weight throughout: titles stand out by size and a darker colour */
+h1,h2,h3,b,strong,th{font-weight:400}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.6 var(--f-body);font-variant-numeric:tabular-nums;
   -webkit-font-smoothing:antialiased}
 main{max-width:56rem;margin:0 auto;padding:64px 24px 48px;display:flex;flex-direction:column;gap:36px}
-a{color:var(--accent);text-underline-offset:3px;text-decoration-thickness:1px}
+a{color:var(--ink);text-underline-offset:3px;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent)}
+a:hover{text-decoration-color:currentColor}
 a:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:2px}
 .eyebrow{margin:0;font-size:13.5px;color:var(--muted);letter-spacing:.01em}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .theme{width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex:none;
-  background:none;border:1px solid var(--line);border-radius:4px;color:var(--ink-2);cursor:pointer}
+  background:none;border:1px solid var(--line);border-radius:50%;color:var(--ink-2);cursor:pointer}
 .theme:hover{color:var(--ink)}
+.bar .by{margin-left:auto;font-size:13.5px;color:var(--muted)}
+.bar .by:hover{color:var(--ink)}
 .theme:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-h1{margin:8px 0 12px;font:600 clamp(28px,4.4vw,42px)/1.12 var(--f-display);letter-spacing:-.012em;max-width:30ch}
-.lede{margin:0;max-width:38rem;color:var(--ink-2);font-size:17px}
+h1{margin:8px 0 12px;font:400 clamp(27px,4vw,38px)/1.16 var(--f-display);letter-spacing:-.005em;max-width:30ch}
+.lede{margin:0;max-width:38rem;color:var(--ink-2);font-size:16.5px}
 .strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;padding:0;list-style:none;
-  border-top:1.5px solid var(--rule);border-bottom:1px solid var(--line)}
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .strip li{padding:14px 18px 16px 0}
 .strip li+li{padding-left:18px;border-left:1px solid var(--line)}
-.strip b{display:block;font:600 28px/1.15 var(--f-display);font-variant-numeric:lining-nums tabular-nums}
+.strip b{display:block;font:400 28px/1.15 var(--f-display);font-variant-numeric:lining-nums tabular-nums}
 .strip span{display:block;margin-top:4px;font-size:14px;line-height:1.45;color:var(--ink-2)}
 .note{margin:-24px 0 0;font-size:13px;color:var(--muted)}
 .note.after{margin:12px 0 0}
-h2{margin:0 0 4px;padding-top:12px;border-top:1.5px solid var(--rule);font:600 21px/1.3 var(--f-display)}
+h2{margin:0 0 4px;padding-top:12px;border-top:1px solid var(--line);font:400 21px/1.3 var(--f-display)}
 .stops{margin:0;padding:0;list-style:none}
 .stop{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,20rem);gap:28px;align-items:start;
   padding:20px 0;border-bottom:1px solid var(--line)}
-.stop .n{margin:0;font-size:13px;color:var(--accent);font-weight:600}
-.stop h3{margin:3px 0 6px;font:600 19px/1.3 var(--f-display)}
+.stop:last-child{border-bottom:0;padding-bottom:0}
+.stop .n{margin:0;font-size:13px;color:var(--muted)}
+.stop h3{margin:3px 0 6px;font:400 19px/1.3 var(--f-display)}
 .stop p{margin:0;color:var(--ink-2);font-size:15px}
-.stop .go{display:inline-block;margin-top:10px;font-weight:600}
+.stop .go{display:inline-block;margin-top:10px}
 .stop picture,.stop img{display:block;width:100%;height:auto}
-.stop img{border:1px solid var(--line);border-radius:3px}
+/* the pictures are taken on --surface, so they sit in the frame without an edge */
+.stop picture{padding:16px;background:var(--surface);border-radius:12px}
 .findings{margin:12px 0 0;padding-left:1.4em;color:var(--ink-2)}
 .findings li{margin:6px 0;padding-left:4px}
-.findings li::marker{font-family:var(--f-display);font-weight:600;color:var(--ink)}
+.findings li::marker{color:var(--ink)}
 .pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:0 28px;margin:4px 0 0;padding:0;list-style:none}
-.pages li{border-bottom:1px solid var(--line)}
 .pages a{display:block;padding:11px 0;text-decoration:none;color:var(--ink)}
-.pages a:hover b{color:var(--accent);text-decoration:underline}
-.pages b{display:block;font-weight:600}
+.pages b{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent)}
+.pages a:hover b{text-decoration-color:currentColor}
 .pages span{display:block;font-size:14px;color:var(--muted)}
-footer{border-top:1.5px solid var(--rule);padding-top:14px;font-size:14px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 22px}
+footer{border-top:1px solid var(--line);padding-top:14px;font-size:14px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 22px}
 @media (max-width: 720px){
   main{padding:40px 18px 36px;gap:30px}
   .strip{grid-template-columns:1fr}
@@ -89,7 +95,7 @@ footer{border-top:1.5px solid var(--rule);padding-top:14px;font-size:14px;color:
 <body>
 <main>
 <header>
-  <div class="bar"><p class="eyebrow">Buffer pool replay</p><button type="button" class="theme" id="themeBtn" hidden></button></div>
+  <div class="bar"><p class="eyebrow">Bufferpool Replay</p><a class="by" href="https://www.avisharma.dev" target="_top">Avi Sharma</a><button type="button" class="theme" id="themeBtn" hidden></button></div>
   <h1>Which pages should a database keep in memory?</h1>
   <p class="lede">Real SQLite queries, replayed page by page through nine eviction policies, from plain LRU to the rules PostgreSQL and InnoDB use.</p>
 </header>

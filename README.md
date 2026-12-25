@@ -76,6 +76,6 @@ systems. [FINDINGS.md](FINDINGS.md) says what the findings do and don't cover.
 
 ## License
 
-[MIT](LICENSE). The fonts in `site/fonts` are Adobe's Source Serif 4, Source
-Sans 3 and Source Code Pro, unchanged, under the SIL Open Font License (the
-OFL files beside them).
+[MIT](LICENSE). The fonts in `site/fonts` are Funnel Display (The Funnel Project
+Authors) and Source Code Pro (Adobe), unchanged, under the SIL Open Font License
+(the OFL files beside them).

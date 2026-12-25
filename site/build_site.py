@@ -168,22 +168,20 @@ STOPS = [
 GOOGLE_FONTS = (
     '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
-    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4'
-    ":opsz,wght@8..60,400..700&family=Source+Sans+3:wght@400..600&family=Source+Code+Pro"
-    ':wght@400..500&display=swap">\n'
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Funnel+Display'
+    ':wght@400&family=Source+Code+Pro:wght@400&display=swap">\n'
 )
-# Adobe's own WOFF2 releases, unchanged (github.com/adobe-fonts/source-serif,
-# source-sans, source-code-pro). Their licence reserves the name "Source", so a
-# subset (a modified version) couldn't be served under it; the originals can.
-# One variable file each; Source Serif 4 also varies its optical size, so
-# headings and text each get their own cut.
+# Both are the makers' own WOFF2 files, unchanged. Funnel Display Regular is the
+# only weight the pages use (github.com/Dicotype/Funnel, version 1.001). Source
+# Code Pro is one variable file (github.com/adobe-fonts/source-code-pro); its
+# licence reserves the name "Source", so a subset (a modified version) couldn't
+# be served under it.
 FONT_FACES = [
     # family, file, weight
-    ("Source Serif 4", "source-serif-4.woff2", "200 900"),
-    ("Source Sans 3", "source-sans-3.woff2", "200 900"),
+    ("Funnel Display", "funnel-display.woff2", "400"),
     ("Source Code Pro", "source-code-pro.woff2", "200 900"),
 ]
-FONT_LICENCES = ["OFL-source-serif-4.txt", "OFL-source-sans-3.txt", "OFL-source-code-pro.txt"]
+FONT_LICENCES = ["OFL-funnel-display.txt", "OFL-source-code-pro.txt"]
 THEMES = ("light", "dark")
 
 SCRIPT = re.compile(r"<script(?P<attrs>[^>]*)>(?P<body>.*?)</script>", re.S)
@@ -244,7 +242,7 @@ def head_tags(share: Share, prefix: str, page: str) -> str:
         f'<link rel="icon" href="{prefix}favicon-32.png" sizes="32x32" type="image/png">',
         f'<link rel="apple-touch-icon" href="{prefix}apple-touch-icon.png">',
         '<meta property="og:type" content="website">',
-        '<meta property="og:site_name" content="Buffer pool replay">',
+        '<meta property="og:site_name" content="Bufferpool Replay">',
         f'<meta property="og:title" content="{esc(share.title)}">',
         f'<meta property="og:description" content="{esc(share.description)}">',
         f'<meta property="og:url" content="{SITE_URL}{share.path}">',
@@ -517,6 +515,14 @@ def take_card_and_icons(site: Path) -> None:
         shutil.rmtree(work)
 
 
+# Draw the element on the colour of the frame it will sit in, without its own top line.
+ON_SURFACE = """el => {
+  const root = document.documentElement;
+  root.style.setProperty("--bg", getComputedStyle(root).getPropertyValue("--surface"));
+  el.style.borderTop = "0";
+}"""
+
+
 def take_previews(site: Path) -> dict[int, tuple[int, int]]:
     """Picture each stop's element from the built page, in both themes; return
     each stop's picture size (the light one; both themes lay out the same)."""
@@ -541,7 +547,10 @@ def take_previews(site: Path) -> dict[int, tuple[int, int]]:
                     page.goto(base + stop.href, wait_until="networkidle")
                     page.evaluate("document.fonts.ready")
                     page.wait_for_timeout(300)
-                    page.locator(stop.shot).screenshot(path=str(site / preview(i, theme)))
+                    shot = page.locator(stop.shot)
+                    shot.evaluate(ON_SURFACE)
+                    page.wait_for_timeout(100)
+                    shot.screenshot(path=str(site / preview(i, theme)))
                     page.close()
                 ctx.close()
             browser.close()
@@ -564,15 +573,15 @@ def build(out: Path = OUT) -> list[Path]:
         for page in PAGES:
             (out / page.name).mkdir()
             labels = {"title": page.label, "hosted": True}
-            share = Share(f"{page.name}/", f"{page.label} · Buffer pool replay", page.about)
+            share = Share(f"{page.name}/", f"{page.label} · Bufferpool Replay", page.about)
             served = harden(render(sim, page, Path(tmp)), "../", share, labels)
             (out / page.name / "index.html").write_text(served, encoding="utf-8")
     (out / "grid").mkdir()
-    grid = Share("grid/", "Reports and users, varied · Buffer pool replay", GRID_ABOUT)
+    grid = Share("grid/", "Reports and users, varied · Bufferpool Replay", GRID_ABOUT)
     (out / "grid" / "index.html").write_text(lock(grid_page(), "../", grid), encoding="utf-8")
     take_card_and_icons(out)
     sizes = take_previews(out)
-    front = Share("", "Buffer pool replay", FRONT_ABOUT)
+    front = Share("", "Bufferpool Replay", FRONT_ABOUT)
     (out / "index.html").write_text(lock(front_page(sizes), "", front), encoding="utf-8")
     return sorted(p for p in out.rglob("*") if p.is_file())
 

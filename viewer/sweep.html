@@ -17,58 +17,59 @@
 <title>bpsim sweep</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400..700&family=Source+Sans+3:wght@400..600&family=Source+Code+Pro:wght@400..500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@400&family=Source+Code+Pro:wght@400&display=swap">
 <style>
 :root{
-  --bg:#f7f6f2; --ink:#1c1b19; --ink-2:#55514a; --muted:#6b665e; --line:#0000001f; --soft:#0000000a;
-  --rule:color-mix(in srgb,var(--ink) 82%,var(--bg));
+  --bg:#f0ede1; --surface:#e6e2d2; --ink:#2a2520; --ink-2:#5a5348; --muted:#665f53; --line:#2a252026; --soft:#0000000a;
   --accent:#1f4f7a;
   --lru:#4b60c8; --pg:#3f7d4d; --innodb:#b47a12; --faint:#a29d95;
   --sieve:#23838f; --s3fifo:#7d55b3; --arc:#b8485f;
   --panel:color-mix(in srgb,var(--ink) 4.5%,var(--bg)); --raised:color-mix(in srgb,var(--bg) 70%,#fff);
-  --f-display:"Source Serif 4", ui-serif, Georgia, serif;
-  --f-body:"Source Sans 3", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-display:"Funnel Display", ui-sans-serif, system-ui, sans-serif;
+  --f-body:"Funnel Display", ui-sans-serif, system-ui, sans-serif;
   --f-mono:"Source Code Pro", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   color-scheme:light;
 }
 /* dark: the system's choice, unless the theme button picked one (data-theme on <html>) */
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#141413; --ink:#eceae6; --ink-2:#aca79f; --muted:#918c84; --line:#ffffff24; --soft:#ffffff0a;
+  --bg:#1d1b17; --surface:#2a2620; --ink:#ede6da; --ink-2:#beb7aa; --muted:#a19a8d; --line:#ede6da29; --soft:#ffffff0a;
   --accent:#8db4dc; --lru:#8c9cf2; --pg:#86c08f; --innodb:#e5c15b; --faint:#77736c;
   --sieve:#74c6d0; --s3fifo:#bba0e8; --arc:#ee98a8;
   --raised:color-mix(in srgb,var(--ink) 9%,var(--bg));
   color-scheme:dark;
 }}
 :root[data-theme="dark"]{
-  --bg:#141413; --ink:#eceae6; --ink-2:#aca79f; --muted:#918c84; --line:#ffffff24; --soft:#ffffff0a;
+  --bg:#1d1b17; --surface:#2a2620; --ink:#ede6da; --ink-2:#beb7aa; --muted:#a19a8d; --line:#ede6da29; --soft:#ffffff0a;
   --accent:#8db4dc; --lru:#8c9cf2; --pg:#86c08f; --innodb:#e5c15b; --faint:#77736c;
   --sieve:#74c6d0; --s3fifo:#bba0e8; --arc:#ee98a8;
   --raised:color-mix(in srgb,var(--ink) 9%,var(--bg));
   color-scheme:dark;
 }
 *{box-sizing:border-box}
+/* one weight throughout: titles stand out by size and a darker colour */
+h1,h2,h3,b,strong,th{font-weight:400}
 html{background:var(--bg)}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums}
 [hidden]{display:none!important}
 .app{max-width:1040px;margin:0 auto;padding:28px 20px 44px;display:flex;flex-direction:column;gap:20px}
-button{font-family:var(--f-body);font-size:12.5px;color:var(--ink);background:var(--panel);border:0;border-radius:4px;height:32px;padding:0 13px;cursor:pointer}
+button{font-family:var(--f-body);font-size:12.5px;color:var(--ink);background:var(--panel);border:0;border-radius:999px;height:32px;padding:0 14px;cursor:pointer}
 button:hover{background:color-mix(in srgb,var(--ink) 9%,var(--bg))}
 button:focus-visible,summary:focus-visible,svg:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
 .name{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
-.name h1{font-family:var(--f-display);font-weight:600;font-size:22px;letter-spacing:-.01em;margin:0}
+.name h1{font-family:var(--f-display);font-size:22px;letter-spacing:-.005em;margin:0}
 .name span{font-size:12.5px;color:var(--muted)}
-.name .home{flex-basis:100%;margin:0 0 -6px;font-size:12.5px;color:var(--muted);text-underline-offset:3px;text-decoration-thickness:1px}
-.name .home:hover{color:var(--ink)}
+.name .home{flex-basis:100%;margin:0 0 -6px;font-size:12.5px;color:var(--muted);text-underline-offset:3px;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent)}
+.name .home:hover{color:var(--ink);text-decoration-color:currentColor}
 .answer{margin:-6px 0 0;font-size:15px;line-height:1.5;max-width:70ch}
 .ctrl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.seg{display:inline-flex;background:var(--panel);border-radius:6px;padding:3px}
-.seg button{background:transparent;height:26px}
-.seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 16%,var(--bg));color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent)}
-.icon{width:32px;padding:0}
-.panel{border-top:1px solid var(--rule);padding:14px 0 0;min-width:0}
+.seg{display:inline-flex;background:var(--panel);border-radius:999px;padding:3px}
+.seg button{background:transparent;height:26px;color:var(--ink-2)}
+.seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--ink) 28%,var(--bg));color:var(--ink)}
+.icon{width:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.panel{border-top:1px solid var(--line);padding:14px 0 0;min-width:0}
 .phead{display:flex;align-items:baseline;gap:10px;font-size:12.5px;color:var(--muted);margin-bottom:6px}
-.phead b{font-weight:500;color:var(--ink)}
+.phead b{color:var(--ink)}
 .phead .r{margin-left:auto}
 .seg.small{padding:2px}
 .seg.small button{height:22px;font-size:11.5px;padding:0 10px}
@@ -89,8 +90,8 @@ button:focus-visible,summary:focus-visible,svg:focus-visible{outline:2px solid v
 #chart .pt{stroke:var(--bg);stroke-width:1.5}
 .readout{border-left:1px solid var(--line);padding:2px 0 2px 14px;font-size:12.5px;min-height:100%}
 .readout .at{color:var(--muted);margin-bottom:6px}
-.readout .row{display:grid;grid-template-columns:10px 1fr auto 3.2em;align-items:baseline;gap:7px;line-height:1.6}
-.readout .row.best{font-weight:500}
+.readout .row{display:grid;grid-template-columns:10px 1fr auto 3.2em;align-items:baseline;gap:7px;line-height:1.6;color:var(--ink-2)}
+.readout .row.best{color:var(--ink)}
 .readout .cmp,.readout .val{font-variant-numeric:tabular-nums;text-align:right}
 .readout .val{color:var(--muted);font-size:11.5px}
 .readout .foot{color:var(--muted);font-size:12px;margin-top:8px;padding-top:7px;box-shadow:0 -1px 0 var(--line)}
@@ -107,12 +108,13 @@ button:focus-visible,summary:focus-visible,svg:focus-visible{outline:2px solid v
 /* the numbers behind the chart */
 details>summary{cursor:pointer;font-size:13px;list-style:none}
 details>summary::-webkit-details-marker{display:none}
-details>summary::before{content:"▸";display:inline-block;width:14px;color:var(--muted);transition:transform .15s}
-details[open]>summary::before{transform:rotate(90deg)}
+/* a drawn chevron: the font has no arrows of its own */
+details>summary::before{content:"";display:inline-block;width:5px;height:5px;margin:0 9px 2px 1px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .15s}
+details[open]>summary::before{transform:rotate(45deg)}
 .tablewrap{overflow-x:auto;margin-top:10px}
 table{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;width:100%}
 th,td{padding:4px 10px;text-align:right;white-space:nowrap}
-th{font-weight:500;color:var(--muted)}
+th{color:var(--muted)}
 th:first-child,td:first-child{text-align:left}
 tbody tr:nth-child(odd){background:var(--soft)}
 .cmd{margin:12px 0 0;font-size:12px;color:var(--muted)}
@@ -141,7 +143,7 @@ tbody tr:nth-child(odd){background:var(--soft)}
 
 <div class="app" id="app" hidden>
   <header class="top">
-    <div class="name"><a class="home" id="home" href="../" hidden>← Buffer pool replay</a><h1 id="title"></h1><span id="sub"></span></div>
+    <div class="name"><a class="home" id="home" href="../" hidden>← Bufferpool Replay</a><h1 id="title"></h1><span id="sub"></span></div>
     <div class="ctrl">
       <div class="seg" role="group" aria-label="Measure">
         <button type="button" id="mReads" aria-pressed="true">Disk reads</button>

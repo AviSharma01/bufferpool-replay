@@ -27,7 +27,7 @@ PAGE = (
 )
 
 
-SHARE = build_site.Share("x/", "A page · Buffer pool replay", "What it shows")
+SHARE = build_site.Share("x/", "A page · Bufferpool Replay", "What it shows")
 
 
 def sha(text: str) -> str:
@@ -45,25 +45,74 @@ def test_fonts_are_hosted_not_fetched() -> None:
         assert "Open Font License" in (build_site.FONTS / file).read_text()
 
 
-# Adobe's releases, unchanged: their licence reserves the name "Source", which a
-# modified copy (a subset, say) may not use. From github.com/adobe-fonts at
-# source-serif 80d3f88 (WOFF2/VAR/SourceSerif4Variable-Roman.ttf.woff2),
-# source-sans 87b37a2 (WOFF2/VF/SourceSans3VF-Upright.ttf.woff2) and
-# source-code-pro 803b7e2 (WOFF2/VF/SourceCodeVF-Upright.ttf.woff2).
-ADOBE = {
-    "source-serif-4.woff2": "940a76eda1388de39d38c8e7a79bf6ea058a387faee0a9f33c8d25c6ba05e1be",
-    "source-sans-3.woff2": "5f16566f7a40d39b339ad26be151fa5a1ab1f0c2574c7a2e619765584a1acbd8",
+# The makers' own files, unchanged. Funnel Display Regular 1.001 is from
+# github.com/Dicotype/Funnel at 5f3a46a (fonts/Funnel_Display/webfonts). Source
+# Code Pro is from github.com/adobe-fonts/source-code-pro at 803b7e2
+# (WOFF2/VF/SourceCodeVF-Upright.ttf.woff2): its licence reserves the name
+# "Source", which a modified copy (a subset, say) may not use.
+ORIGINALS = {
+    "funnel-display.woff2": "da4218de9e2e47564cb4bc320fe4f77056e68dbe9e7c5b87da1f59011fd8ab7f",
     "source-code-pro.woff2": "d95dc751b4d82141259f5c00c9838addaadd3b4eac30dd7db4a0da4921d77792",
 }
 
 
-def test_the_fonts_are_adobes_originals_with_their_licences() -> None:
-    assert {file for _, file, _ in build_site.FONT_FACES} == set(ADOBE)
-    for file, digest in ADOBE.items():
+def test_the_fonts_are_the_originals_with_their_licences() -> None:
+    assert {file for _, file, _ in build_site.FONT_FACES} == set(ORIGINALS)
+    for file, digest in ORIGINALS.items():
         assert hashlib.sha256((build_site.FONTS / file).read_bytes()).hexdigest() == digest, file
-    for file in build_site.FONT_LICENCES:
+    makers = {"OFL-funnel-display.txt": "The Funnel Project", "OFL-source-code-pro.txt": "Adobe"}
+    assert set(build_site.FONT_LICENCES) == set(makers)
+    for file, maker in makers.items():
         text = (build_site.FONTS / file).read_text()
-        assert "Adobe" in text and "Reserved Font Name" in text and "Open Font License" in text
+        assert maker in text and "Open Font License" in text
+
+
+TEMPLATES = [
+    "viewer/index.html",
+    "viewer/sweep.html",
+    "site/index.html",
+    "site/grid.html",
+    "site/card.html",
+]
+
+
+RESET = "h1,h2,h3,b,strong,th{font-weight:400}"  # the browser's own rules make these bold
+
+
+def other_weights(text: str) -> list[str]:
+    """Every font weight but 400, in font-weight, the font shorthand or a script."""
+    values = re.findall(r"\bfont(?:-weight)?\s*[:=]\s*([^;}]*)", text)
+    weight = re.compile(r"(?<![\w.#/-])(\d{1,4}|bold(?:er)?|lighter)(?![\w.%/-])")
+    return [w for value in values for w in weight.findall(value) if w != "400"]
+
+
+@pytest.mark.parametrize(
+    ("css", "found"),
+    [
+        ("font-weight:400", []),
+        ("font:400 13px/1.5 var(--f-mono)", []),
+        ("font-weight: 650", ["650"]),
+        ("font:italic 600 13px/2 serif", ["600"]),
+        ("font-weight:bold", ["bold"]),
+        ('ctx.font = "700 12px x"', ["700"]),
+    ],
+)
+def test_a_weight_is_found_however_it_is_written(css: str, found: list[str]) -> None:
+    assert other_weights(css) == found
+
+
+@pytest.mark.parametrize("page", TEMPLATES)
+def test_pages_use_the_one_weight_that_is_hosted(page: str) -> None:
+    """Any other weight would be a thickened imitation, and a symbol the font
+    lacks would come from whatever font the reader has."""
+    text = (REPO / page).read_text()
+    assert other_weights(text) == [], page
+    if page == "site/card.html":  # one heading, which sets its own font
+        assert "h1{margin:0;font:400 " in text
+    else:
+        assert RESET in text, page
+    assert "fontWeight" not in text
+    assert not set("▶◀▸▾◆✕\u00b5") & set(text), page
 
 
 def test_the_policy_allows_exactly_the_pages_own_code() -> None:
@@ -235,11 +284,11 @@ def test_the_file_check_wants_exactly_the_site(tmp_path: Path) -> None:
         (tmp_path / name).write_text("x")
     assert check_site.check_files(tmp_path) == []
     (tmp_path / "secret.txt").write_text("x")
-    (tmp_path / "fonts" / "source-sans-3.woff2").unlink()
+    (tmp_path / "fonts" / "funnel-display.woff2").unlink()
     (tmp_path / "shop" / "index.html").write_text("x" * (check_site.PAGE_LIMIT + 1))
     problems = check_site.check_files(tmp_path)
     assert "unexpected file: secret.txt" in problems
-    assert "missing file: fonts/source-sans-3.woff2" in problems
+    assert "missing file: fonts/funnel-display.woff2" in problems
     assert any(p.startswith("shop/index.html:") and "over" in p for p in problems)
 
 
@@ -272,6 +321,9 @@ def test_colours_stay_readable_for_everyone(page: str) -> None:
         for name in ("ink", "ink-2", "muted", "accent", "hit-text"):
             if name in t:
                 assert contrast(t[name], t["bg"]) >= 4.5, f"{page}: text --{name} too faint"
+        # The dialog and the preview frames.
+        for name in ("ink", "ink-2", "muted", "accent"):
+            assert contrast(t[name], t["surface"]) >= 4.5, f"{page}: --{name} on --surface"
         if "hit" in t:
             for name in ("hit", "miss"):
                 assert contrast(t[name], t["bg"]) >= 3, f"{page}: --{name} too faint to see"
@@ -279,9 +331,27 @@ def test_colours_stay_readable_for_everyone(page: str) -> None:
             assert abs(lightness(t["hit"])[1] - lightness(t["miss"])[1]) >= 10, page
 
 
+def mixed(share: float, over: str, under: str) -> str:
+    """color-mix(in srgb, over share, under), as a hex colour."""
+    pairs = zip(bytes.fromhex(over[1:]), bytes.fromhex(under[1:]), strict=True)
+    return "#" + "".join(f"{round(a * share + b * (1 - share)):02x}" for a, b in pairs)
+
+
+@pytest.mark.parametrize("page", ["viewer/index.html", "viewer/sweep.html", "site/grid.html"])
+def test_a_switched_on_button_stands_out_and_stays_readable(page: str) -> None:
+    text = (REPO / page).read_text()
+    mix = r"color-mix\(in srgb,var\(--ink\) ([\d.]+)%,var\(--bg\)\)"
+    (on,) = re.findall(r'\[aria-pressed="true"\]\{background:' + mix, text)
+    off = re.search(r"(?:--panel:|\.seg\{display:inline-flex;background:)" + mix, text)[1]
+    for t in tokens(text):
+        fill = mixed(float(on) / 100, t["ink"], t["bg"])
+        assert contrast(fill, mixed(float(off) / 100, t["ink"], t["bg"])) >= 1.5, page
+        assert contrast(t["ink"], fill) >= 4.5, page
+
+
 def test_every_page_gets_its_icons_and_share_tags() -> None:
     page = build_site.harden(
-        PAGE, "../", build_site.Share("shop/", "Shop · Buffer pool replay", "D")
+        PAGE, "../", build_site.Share("shop/", "Shop · Bufferpool Replay", "D")
     )
     assert check_site.check_share("shop/index.html", page) == []
     assert '<meta name="description" content="D">' in page

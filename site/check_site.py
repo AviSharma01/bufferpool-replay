@@ -5,17 +5,17 @@
 Files: exactly the expected ones, each within its size limit.
 Pages: one Content-Security-Policy each, ahead of every script and style, whose
 hashes are exactly those of the page's own scripts and styles; no Google Fonts;
-no outside address but the repo's and the SVG namespace; every link and picture
-on the site pointing at a file that exists. The front page: no slot left
+no outside address but the repo's, the portfolio's and the SVG namespace; every
+link and picture on the site pointing at a file that exists. The front page: no slot left
 unfilled, and its headline numbers exactly those verify/findings.py checked
 (site/headline.json). The grid page: no slot left, its sentence findings.py's
 own for those numbers, and its table, as built, the numbers in site/grid.json;
 the front page's grid stop quotes the same.
 Browser (Chromium, served over local HTTP as Pages serves it), light and dark:
 every page loads with no errors, nothing blocked by the policy and no request
-leaving the site, while loading and clicking through its controls; all five
-hosted fonts loaded; its content drawn under its hosted name; no sideways
-scrolling at phone width. Stop 1's link opens the replay at the step and on the
+leaving the site, while loading and clicking through its controls; both hosted
+fonts loaded and no text in another weight; its content drawn under its hosted
+name; no sideways scrolling at phone width. Stop 1's link opens the replay at the step and on the
 pools it names. On the grid, every policy and memory shows its own numbers,
 shade and sentence, every number readable on its shade (3:1, large text), and
 picking a cell says what it holds.
@@ -41,7 +41,12 @@ import build_site  # noqa: E402
 PAGE_LIMIT = 1_500_000  # bytes; the viewer pages are ~0.5 MB
 PICTURE_LIMIT = 300_000
 SITE_LIMIT = 5_000_000
-ALLOWED_URLS = (build_site.REPO_URL, build_site.SITE_URL, "http://www.w3.org/2000/svg")
+ALLOWED_URLS = (
+    build_site.REPO_URL,
+    build_site.SITE_URL,
+    "https://www.avisharma.dev",
+    "http://www.w3.org/2000/svg",
+)
 # A path on the machine that built the site: never in what it serves.
 MACHINE = re.compile(r"/home/|/Users/|/tmp/|/private/var/|/var/folders/|\b[A-Za-z]:\\")
 PICTURES = {"card.png": (1200, 630), "favicon-32.png": (32, 32), "apple-touch-icon.png": (180, 180)}
@@ -341,6 +346,12 @@ def check_grid_views(page, name: str) -> list[str]:
     return problems
 
 
+# Text the browser would thicken itself: only the regular weight is hosted.
+OTHER_WEIGHTS = """() => [...new Set([...document.body.querySelectorAll("*")]
+  .filter(e => getComputedStyle(e).fontWeight !== "400")
+  .map(e => e.tagName.toLowerCase() + " " + getComputedStyle(e).fontWeight))]"""
+
+
 def visit(page, url: str, kind: str, name: str, label: str | None) -> list[str]:
     problems = []
     page.goto(url, wait_until="networkidle")
@@ -358,14 +369,16 @@ def visit(page, url: str, kind: str, name: str, label: str | None) -> list[str]:
     home = {"viewer": "#home", "sweep": "#home", "grid": ".eyebrow a"}.get(kind)
     if home and not page.evaluate(
         """s => { const a = document.querySelector(s);
-        return !!a && a.checkVisibility() && a.textContent === "← Buffer pool replay"
+        return !!a && a.checkVisibility() && a.textContent === "← Bufferpool Replay"
           && a.getAttribute("href") === "../"; }""",
         home,
     ):
-        problems.append(f"{name}: no '← Buffer pool replay' link to the front page")
+        problems.append(f"{name}: no '← Bufferpool Replay' link to the front page")
     for selector in CONTROLS.get(kind, []):
         page.click(selector)
         page.wait_for_timeout(150)
+    if other := page.evaluate(OTHER_WEIGHTS):
+        problems.append(f"{name}: text in a weight that isn't hosted: {', '.join(other)}")
     if kind == "grid":
         problems += check_grid_views(page, name)
     return problems + [f"{name}: blocked {b}" for b in page.evaluate("window.__blocked")]

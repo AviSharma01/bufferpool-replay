@@ -199,6 +199,9 @@ def check_interaction(page: Page, run_file: Path) -> list[str]:
         problems.append(f"dragging on the timeline landed on {landed}, not ~{want}")
     page.click("#allBtn")
     page.click("#mRace")
+    said = page.evaluate("['dockPos', 'pos'].map(i => document.getElementById(i).textContent)")
+    if said[0] != said[1]:
+        problems.append(f"in a race the docked timeline says {said[0]!r}, the page {said[1]!r}")
     page.select_option("#speed", index=0)
     page.click("#play")
     page.wait_for_function("() => !bpsim.playing()", timeout=60_000)
@@ -610,6 +613,29 @@ def check_highlights(page: Page) -> list[str]:
         if added:
             return problems
     return problems + ["no pool added highlights to check"]
+
+
+def check_dock_words(page: Page) -> list[str]:
+    """The docked timeline's words keep to one line, even while the note
+    about added highlights is up."""
+    size = page.viewport_size
+    page.set_viewport_size({"width": size["width"], "height": 600})
+    page.evaluate("() => window.scrollTo(0, 0)")
+    page.click("#allBtn")
+    page.wait_for_timeout(200)
+    over, two_lines, note = page.evaluate(
+        """() => { const h = document.querySelector('.dhead2');
+        const two = 2 * parseFloat(getComputedStyle(h).fontSize);
+        return [h.scrollWidth - h.clientWidth, h.clientHeight > two,
+          document.getElementById('dockNote').textContent]; }"""
+    )
+    page.click("#allBtn")
+    page.set_viewport_size(size)
+    if not note:
+        return ["showing every pool put no note on the docked timeline to check"]
+    if over > 0 or two_lines:
+        return [f"the docked timeline's words don't fit on one line ({over}px over)"]
+    return []
 
 
 def check_dock(page: Page) -> list[str]:
@@ -1094,6 +1120,7 @@ def main() -> int:
                 if i == 0:
                     found += check_how(page)
                     found += check_theme(page, scheme)
+                    found += check_dock_words(page)
                 if width == 1280 and i == 0:
                     found += check_mem(page, run)
                     found += check_sound(page)
