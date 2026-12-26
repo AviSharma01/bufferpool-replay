@@ -16,11 +16,12 @@ Per page:
   (by their SHA-256), fonts and images come only from the site, and nothing
   else is fetched, framed or submitted.
 
-The front page (site/index.html) takes its headline numbers from
-site/headline.json, which verify/findings.py writes and checks, and its preview
-pictures from the built pages themselves (Playwright, light and dark). The grid
-page (site/grid.html) takes its numbers and its sentence from site/grid.json,
-written and checked the same way.
+The front page (site/index.html) takes its ranges from site/headline.json, which
+verify/findings.py writes and checks, its results and curve from the sweeps just
+built, and its two pools from the built replay, at the step its link opens
+(Playwright). The build stops if a sentence there no longer holds. The grid page
+(site/grid.html) takes its numbers and its sentence from site/grid.json, written
+and checked the same way.
 
 The local tool is unchanged: pages the CLI writes keep their names and still
 load Google Fonts.
@@ -34,6 +35,7 @@ import hashlib
 import html
 import http.server
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -120,8 +122,9 @@ class Page:
     kind: str  # "viewer" or "sweep"
     trace: str  # committed trace, relative to traces/
     label: str  # its title on the site
-    about: str  # one line in the front page's list
+    about: str  # what it says when its link is shared
     story: dict | None = None  # its simple view
+    listed: tuple[str, str] | None = None  # its name and line in the front page's list
 
 
 PAGES = [
@@ -139,6 +142,7 @@ PAGES = [
         "checkout.trace.json",
         "Checkout, write-heavy",
         "Orders placed and stock updated, step by step",
+        listed=("Checkout, write-heavy", "orders placed, stock updated"),
     ),
     Page(
         "reports",
@@ -153,6 +157,7 @@ PAGES = [
         "oltp.trace.json.gz",
         "Online store (OLTP)",
         "Store queries alone: lookups and short scans",
+        listed=("Online store, no reports", "lookups and short scans"),
     ),
     Page(
         "ranges",
@@ -160,6 +165,7 @@ PAGES = [
         "ranges.trace.json.gz",
         "Range scans",
         "Short range queries over an index",
+        listed=("Range scans", "short ranges over an index"),
     ),
     Page(
         "warehouse",
@@ -167,56 +173,15 @@ PAGES = [
         "warehouse.trace.json.gz",
         "Order entry (OLTP)",
         "New orders, payments, deliveries and stock checks",
+        listed=("Order entry", "new orders, payments and deliveries"),
     ),
 ]
 VIEWER_FRAMES = "8"
 
 
-@dataclass(frozen=True)
-class Stop:
-    """A stop on the front page: a question, its answer, and a preview of the
-    page it opens, taken from the built page at that address."""
-
-    title: str
-    question: str
-    answer: str
-    go: str
-    href: str  # relative to the site
-    shot: str  # element of the page to picture
-    width: int = 900  # of the window it's pictured in: narrow, so the element fills it
-
-
-STOPS = [
-    Stop(
-        "Watch one query",
-        "What does a full-table report do to the cache?",
-        "The report reads every order and pushes LRU's busy pages out, so the next lookup "
-        "misses all three pages it needs. PostgreSQL-style's scan ring keeps them.",
-        "Open the replay",
-        "shop/#step=32&open=lru&with=pg&view=simple",
-        "#sPair",
-        width=440,  # its pools one above the other, so their words can be read
-    ),
-    Stop(
-        "How much memory?",
-        "How much memory does each policy need?",
-        "Disk reads at every buffer-pool size for an online store with reporting, "
-        "and the memory LRU needs to match the best.",
-        "Open the memory curve",
-        "reports/",
-        "#chart",
-    ),
-    Stop(
-        "Change the workload",
-        "When do the scans matter?",
-        "Run the sales report more or less often and make a few users busier. The more often "
-        "reports scan, the more InnoDB-style saves: {often} fewer disk reads than LRU with one "
-        "every 1,000 queries, {rare} with one every 10,000.",
-        "Open the grid",
-        "grid/",
-        "#grid table",
-    ),
-]
+# What "Watch it" on the front page opens: the simple view, at the step pictured there.
+WATCH = "shop/#step=32&open=lru&with=pg&view=simple"
+NEEDED = 3  # pages the lookup at that step needs, as the front page says
 
 # What the pages load from Google Fonts today; the build refuses to run if the
 # templates change, so a new font can't slip through unhosted.
@@ -354,36 +319,137 @@ def fill(template: str, slots: dict[str, str], what: str = "front page") -> str:
     return SLOT.sub(lambda m: slots[m[1]], template)
 
 
-def front_page(sizes: dict[int, tuple[int, int]]) -> str:
-    """The front page; sizes are each stop's preview width and height."""
+def embedded(page: str, name: str) -> dict:
+    """The data block a built page carries, by its id."""
+    blocks = [m["body"] for m in SCRIPT.finditer(page) if f'id="{name}"' in m["attrs"]]
+    if len(blocks) != 1:
+        raise ValueError(f"expected one {name!r} data block in the page, found {len(blocks)}")
+    return json.loads(blocks[0])
+
+
+def at_half(sweep: dict) -> dict[str, dict]:
+    """Every policy's point at the biggest pool holding at most half the database."""
+    frames = max(f for f in sweep["sizes"] if f <= sweep["pages"] / 2)
+    return {p["policy"]: p for p in sweep["points"] if p["frames"] == frames}
+
+
+def results(sweeps: dict[str, dict]) -> dict[str, str]:
+    """The front page's figures for one workload each, at half the database. Refuses
+    to build if a sentence that has no figure in it stops being true."""
+    half = at_half(sweeps["reports"])
+
+    def less(policy: str, key: str) -> str:
+        return f"{100 * (1 - half[policy][key] / half['lru'][key]):.0f}%"
+
+    if len({p["disk_reads"] for p in at_half(sweeps["warehouse"]).values()}) != 1:
+        raise ValueError("order entry: the nine methods no longer read the same number of pages")
+    for name in ("reports", "oltp"):
+        lru = {p["frames"]: p["disk_reads"] for p in sweeps[name]["points"] if p["policy"] == "lru"}
+        for c in sweeps[name]["sqlite_cache"]:
+            if abs(c["reads"] / lru[c["pages"]] - 1) > 0.01:
+                raise ValueError(f"{name}: LRU isn't within 1% of SQLite's own cache any more")
+    return {
+        "pg_reads": less("pg", "disk_reads"),
+        "pg_hdd": less("pg", "hdd_ms_per_query"),
+        "pg_ssd": less("pg", "ssd_ms_per_query"),
+        "sieve_reads": less("sieve", "disk_reads"),
+        "opt_reads": less("opt", "disk_reads"),
+        "sieve_memory": f"{half['sieve']['lru_frames'] / half['sieve']['frames']:.1f}×",
+    }
+
+
+CURVES = [("lru", "LRU", 190), ("sieve", "SIEVE", 236), ("opt", "Optimal", 292)]  # legend x
+
+
+def curve_svg(sweep: dict) -> str:
+    """The reports workload's disk reads per query against memory (each step to the
+    right is as many times bigger), from zero up, for three of the nine."""
+    left, right, top, bottom = 4, 356, 8, 144
+    sizes = sorted(sweep["sizes"])
+    reads = {(p["policy"], p["frames"]): p["disk_reads"] for p in sweep["points"]}
+    most = max(reads[p, f] for p, _, _ in CURVES for f in sizes)
+
+    def x(f: float) -> float:
+        return left + (right - left) * math.log(f / sizes[0]) / math.log(sizes[-1] / sizes[0])
+
+    half = f"{x(sweep['pages'] / 2):.1f}"
+    lines = [
+        '        <svg class="curve" viewBox="0 0 360 166" role="img" aria-label="Pages read from '
+        "disk against memory: they fall as memory grows, LRU highest, then SIEVE, then "
+        'Optimal lowest">',
+        f'          <path class="axis" d="M{left},{bottom}H{right}M{half},36V{bottom}"/>',
+    ]
+    for p, _, _ in CURVES:
+        spots = (f"{x(f):.1f},{bottom - (bottom - top) * reads[p, f] / most:.1f}" for f in sizes)
+        lines.append(f'          <path class="{p}" d="M{" ".join(spots)}"/>')
+    lines.append(f'          <text x="{left}" y="160">less memory</text>')
+    lines.append(f'          <text x="{half}" y="160" text-anchor="middle">half</text>')
+    for p, name, at in CURVES:
+        dash = "- -" if p == "opt" else "—"
+        lines.append(f'          <text class="t-{p}" x="{at}" y="22">{dash} {name}</text>')
+    return "\n".join([*lines, "        </svg>"])
+
+
+def small_grid(data: dict) -> str:
+    """The grid page's opening view as a plain table: InnoDB-style, half the database."""
+    heads = {**SKEW_WORDS, "1.3": "a few dominate"}
+    top = "".join(f'<th scope="col">{heads[k]}</th>' for k in data["skew"])
+    rows = "\n".join(
+        f'          <tr><th scope="row">every {e:,}</th>'
+        + "".join(f'<td class="{shade(mid)}">{mid}%</td>' for mid, _, _ in row)
+        + "</tr>"
+        for e, row in zip(data["every"], data["cells"]["innodb"]["1/2"], strict=True)
+    )
+    return (
+        "        <table>\n"
+        f'          <thead><tr><th scope="col">Sales report</th>{top}</tr></thead>\n'
+        f"          <tbody>\n{rows}\n          </tbody>\n        </table>"
+    )
+
+
+def pools_html(pools: list[dict]) -> str:
+    """The two pools as the replay shows them; refuses any other story than the one
+    the words beside them tell."""
+    lru, pg = pools
+    if [lru["kind"], lru["gone"], pg["kind"], pg["gone"]] != ["miss", NEEDED - 1, "hit", 0]:
+        raise ValueError(f"the replay no longer shows what the front page says: {pools}")
+    if sum("need" in c for _, c in pg["tiles"]) != NEEDED:
+        raise ValueError("the lookup no longer needs three pages, all in PostgreSQL-style")
+    said = {"miss": "All three pages had been dropped.", "hit": "All three are still in memory."}
+    out = []
+    for p in pools:
+        tiles = "".join(
+            f'<span class="{c}">{t}</span>' if c else f"<span>{t}</span>" for t, c in p["tiles"]
+        )
+        holds = ", ".join(t for t, _ in p["tiles"])
+        out.append(
+            f"    <div>\n      <h2>{html.escape(p['name'])}</h2>\n"
+            f'      <div class="tiles" role="img" aria-label="In memory: {holds}">{tiles}</div>\n'
+            f'      <p class="small"><span class="k {p["kind"]}">{p["kind"].title()}.</span> '
+            f"{said[p['kind']]}</p>\n    </div>"
+        )
+    return "\n".join(out)
+
+
+def front_page(sweeps: dict[str, dict], pools: list[dict]) -> str:
+    """The front page, from the built sweeps and the replay's two pools."""
     numbers = json.loads(NUMBERS.read_text(encoding="utf-8"))
-    spans = grid_spans(json.loads(GRID_NUMBERS.read_text(encoding="utf-8")))
-    stops = "\n".join(
-        f"""    <li class="stop">
-      <div>
-        <p class="n">{i} · {html.escape(s.title)}</p>
-        <h3>{html.escape(s.question)}</h3>
-        <p>{html.escape(s.answer.format(**spans))}</p>
-        <a class="go" href="{html.escape(s.href)}">{html.escape(s.go)} →</a>
-      </div>
-      <picture>
-        <source srcset="{preview(i, "dark")}" media="(prefers-color-scheme: dark)">
-        <img src="{preview(i, "light")}" alt="" width="{sizes[i][0]}" height="{sizes[i][1]}">
-      </picture>
-    </li>"""
-        for i, s in enumerate(STOPS, 1)
-    )
-    pages = "\n".join(
-        f'    <li><a href="{p.name}/"><b>{html.escape(p.label)}</b>'
-        f"<span>{html.escape(p.about)}</span></a></li>"
+    grid = json.loads(GRID_NUMBERS.read_text(encoding="utf-8"))
+    listed = "\n".join(
+        f'      <li><a href="{p.name}/">{html.escape(p.listed[0])}</a> · '
+        f"{html.escape(p.listed[1])}</li>"
         for p in PAGES
+        if p.listed
     )
+    words = {**numbers, **results(sweeps), **grid_spans(grid), "watch": WATCH}
     return fill(
         FRONT.read_text(encoding="utf-8"),
         {
-            **{k: html.escape(v) for k, v in numbers.items()},
-            "stops": stops,
-            "pages": pages,
+            **{k: html.escape(v) for k, v in words.items()},
+            "pools": pools_html(pools),
+            "curve": curve_svg(sweeps["reports"]),
+            "grid": small_grid(grid),
+            "pages": listed,
             "findings": f"{REPO_URL}/blob/main/FINDINGS.md",
             "sources": f"{REPO_URL}/blob/main/FINDINGS.md#sources",
             "repo": REPO_URL,
@@ -400,8 +466,8 @@ def span(values: list[int]) -> str:
 
 
 def grid_spans(data: dict) -> dict[str, str]:
-    """The front page's grid stop: InnoDB-style at half the database, with the most
-    and the fewest reports."""
+    """The front page's line on the grid: InnoDB-style at half the database, with the
+    most and the fewest reports."""
     rows = data["cells"]["innodb"]["1/2"]
     return {"often": span([c[0] for c in rows[0]]), "rare": span([c[0] for c in rows[-1]])}
 
@@ -484,10 +550,6 @@ def grid_page() -> str:
     )
 
 
-def preview(stop: int, theme: str) -> str:
-    return f"previews/stop-{stop}-{theme}.png"
-
-
 def public_command(page: Page) -> str:
     """The command a reader runs from the repository to make this page."""
     frames = VIEWER_FRAMES if page.kind == "viewer" else "sweep"
@@ -525,12 +587,6 @@ def serve(site: Path) -> http.server.ThreadingHTTPServer:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
-
-
-def png_size(path: Path) -> tuple[int, int]:
-    """Its size in CSS pixels: the pictures are taken at 2x."""
-    head = path.read_bytes()[16:24]
-    return int.from_bytes(head[:4], "big") // 2, int.from_bytes(head[4:], "big") // 2
 
 
 def take_card_and_icons(site: Path) -> None:
@@ -571,47 +627,32 @@ def take_card_and_icons(site: Path) -> None:
         shutil.rmtree(work)
 
 
-# Draw the element on the colour of the frame it will sit in, without its own top line.
-ON_SURFACE = """el => {
-  const root = document.documentElement;
-  root.style.setProperty("--bg", getComputedStyle(root).getPropertyValue("--surface"));
-  el.style.borderTop = "0";
-}"""
+# The simple view's two pools as drawn: each page's name and marks, and how its step went.
+POOLS_NOW = """() => [...document.querySelectorAll("#sPair .spool")].map(s => ({
+  name: s.querySelector("h2").textContent,
+  kind: s.querySelector(".what .k").classList.contains("hit") ? "hit" : "miss",
+  gone: (s.querySelector(".gone").textContent.match(/p\\d+/g) || []).length,
+  tiles: [...s.querySelectorAll(".stiles span")].map(t => [t.textContent, t.className]),
+}))"""
 
 
-def take_previews(site: Path) -> dict[int, tuple[int, int]]:
-    """Picture each stop's element from the built page, in both themes; return
-    each stop's picture size (the light one; both themes lay out the same)."""
+def replay_pools(site: Path) -> list[dict]:
+    """The two pools at the step "Watch it" opens, read from the built replay."""
     from playwright.sync_api import sync_playwright
 
-    (site / "previews").mkdir()
     server = serve(site)
-    base = f"http://127.0.0.1:{server.server_address[1]}/"
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
-            for theme in THEMES:
-                ctx = browser.new_context(
-                    device_scale_factor=2,  # so it stays sharp
-                    color_scheme=theme,
-                    reduced_motion="reduce",
-                )
-                for i, stop in enumerate(STOPS, 1):
-                    page = ctx.new_page()
-                    page.set_viewport_size({"width": stop.width, "height": 900})
-                    page.goto(base + stop.href, wait_until="networkidle")
-                    page.evaluate("document.fonts.ready")
-                    page.wait_for_timeout(300)
-                    shot = page.locator(stop.shot)
-                    shot.evaluate(ON_SURFACE)
-                    page.wait_for_timeout(100)
-                    shot.screenshot(path=str(site / preview(i, theme)))
-                    page.close()
-                ctx.close()
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.goto(
+                f"http://127.0.0.1:{server.server_address[1]}/{WATCH}", wait_until="networkidle"
+            )
+            pools = page.evaluate(POOLS_NOW)
             browser.close()
     finally:
         server.shutdown()
-    return {i: png_size(site / preview(i, "light")) for i in range(1, len(STOPS) + 1)}
+    return pools
 
 
 def build(out: Path = OUT) -> list[Path]:
@@ -624,6 +665,7 @@ def build(out: Path = OUT) -> list[Path]:
         shutil.copyfile(FONTS / file, out / "fonts" / file)
     for file in FONT_LICENCES:
         shutil.copyfile(FONTS / file, out / "fonts" / file)
+    sweeps = {}
     with tempfile.TemporaryDirectory() as tmp:
         for page in PAGES:
             (out / page.name).mkdir()
@@ -632,14 +674,17 @@ def build(out: Path = OUT) -> list[Path]:
                 labels["story"] = page.story
             share = Share(f"{page.name}/", f"{page.label} · Bufferpool Replay", page.about)
             served = harden(render(sim, page, Path(tmp)), "../", share, labels)
+            if page.kind == "sweep":
+                sweeps[page.name] = embedded(served, "sweep")
             (out / page.name / "index.html").write_text(served, encoding="utf-8")
     (out / "grid").mkdir()
     grid = Share("grid/", "Reports and users, varied · Bufferpool Replay", GRID_ABOUT)
     (out / "grid" / "index.html").write_text(lock(grid_page(), "../", grid), encoding="utf-8")
     take_card_and_icons(out)
-    sizes = take_previews(out)
     front = Share("", "Bufferpool Replay", FRONT_ABOUT)
-    (out / "index.html").write_text(lock(front_page(sizes), "", front), encoding="utf-8")
+    (out / "index.html").write_text(
+        lock(front_page(sweeps, replay_pools(out)), "", front), encoding="utf-8"
+    )
     return sorted(p for p in out.rglob("*") if p.is_file())
 
 

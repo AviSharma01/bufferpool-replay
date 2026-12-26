@@ -20,7 +20,7 @@ SIZES = ((360, 600), (390, 740), (768, 600), (1000, 650))
 READY, CLOSE = "bufferpool:ready", "bufferpool:close"
 SITE_ORIGIN = "https://" + urlsplit(build_site.SITE_URL).netloc
 PATHS = ["", "grid/", *(f"{p.name}/" for p in build_site.PAGES)]
-SIMPLE = build_site.STOPS[0].href  # with a #step=... of its own; my portfolio opens it too
+SIMPLE = build_site.WATCH  # with a #step=... of its own; my portfolio opens it too
 REPLAY = SIMPLE.removesuffix("&view=simple")
 
 OUTER = """<!doctype html><style>body{margin:0}iframe{display:block;border:0}</style>

@@ -1,8 +1,9 @@
 <!doctype html>
 <!--
-  The hosted front page. site/build_site.py fills in every slot in double braces (the
-  headline numbers from site/headline.json, the stops, the page list) and
-  refuses to build if one is left.
+  The hosted front page. site/build_site.py fills in every slot in double braces
+  (the two pools from the replay, the results and the curve from the built
+  sweeps, the ranges from site/headline.json, the grid from site/grid.json, the
+  page list) and refuses to build if one is left.
 -->
 <html lang="en">
 <head>
@@ -14,16 +15,19 @@
 :root{
   color-scheme:light dark;
   --bg:#f0ede1; --surface:#e6e2d2; --ink:#2a2520; --ink-2:#5a5348; --muted:#665f53; --line:#2a252026;
-  --accent:#1f4f7a;
+  --accent:#1f4f7a; --hit:#37906f; --hit-text:#2b7259; --miss:#9a3610; --orders:#b47a12;
   --f-display:"Funnel Display", ui-sans-serif, system-ui, sans-serif;
   --f-body:"Funnel Display", ui-sans-serif, system-ui, sans-serif;
+  --f-mono:"Source Code Pro", ui-monospace, monospace;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#1d1b17; --surface:#2a2620; --ink:#ede6da; --ink-2:#beb7aa; --muted:#a19a8d; --line:#ede6da29; --accent:#8db4dc;
+  --hit:#338f70; --hit-text:#4fb393; --miss:#f5ad7d; --orders:#e5c15b;
 }}
 :root[data-theme="dark"]{
   color-scheme:dark;
   --bg:#1d1b17; --surface:#2a2620; --ink:#ede6da; --ink-2:#beb7aa; --muted:#a19a8d; --line:#ede6da29; --accent:#8db4dc;
+  --hit:#338f70; --hit-text:#4fb393; --miss:#f5ad7d; --orders:#e5c15b;
 }
 :root[data-theme="light"]{color-scheme:light}
 *{box-sizing:border-box}
@@ -31,7 +35,7 @@
 h1,h2,h3,b,strong,th{font-weight:400}
 body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.6 var(--f-body);font-variant-numeric:tabular-nums;
   -webkit-font-smoothing:antialiased}
-main{max-width:56rem;margin:0 auto;padding:64px 24px 48px;display:flex;flex-direction:column;gap:36px}
+main{max-width:56rem;margin:0 auto;padding:48px 24px 40px;display:flex;flex-direction:column;gap:30px}
 a{color:var(--ink);text-underline-offset:3px;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent)}
 a:hover{text-decoration-color:currentColor}
 a:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:2px}
@@ -44,44 +48,69 @@ a:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius
 .bar .by:hover{color:var(--ink)}
 :root[data-framed] .by{display:none} /* already inside the portfolio (frame.js) */
 .theme:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-h1{margin:8px 0 12px;font:400 clamp(27px,4vw,38px)/1.16 var(--f-display);letter-spacing:-.005em;max-width:30ch}
-.lede{margin:0;max-width:38rem;color:var(--ink-2);font-size:16.5px}
-.strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;padding:0;list-style:none;
-  border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.strip li{padding:14px 18px 16px 0}
-.strip li+li{padding-left:18px;border-left:1px solid var(--line)}
+h1{margin:8px 0 14px;font:400 clamp(27px,4vw,38px)/1.16 var(--f-display);letter-spacing:-.005em;max-width:30ch}
+h2{margin:0 0 5px;font:400 18.5px/1.3 var(--f-display)}
+p{margin:0;text-wrap:pretty}
+.lede{max-width:39rem;color:var(--ink-2);font-size:17px;line-height:1.55}
+.small{font-size:14px;line-height:1.55;color:var(--ink-2)}
+.note a{white-space:nowrap}
+.note{margin-top:8px;font-size:14px;line-height:1.55;color:var(--muted)}
+.card{padding:18px;background:var(--surface);border-radius:12px}
+.part{border-top:1px solid var(--line);padding-top:18px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 32px}
+/* the two pools, at the step "Watch it" opens */
+.pools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 28px}
+.pools h2{margin:0;font-size:14px;line-height:1.55}
+.tiles{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin:6px 0;font:400 11.5px/1 var(--f-mono)}
+.tiles span{height:34px;display:grid;place-items:center;border-radius:4px;background:color-mix(in srgb,var(--ink) 12%,var(--surface))}
+.tiles .tint{background:color-mix(in srgb,var(--orders) 34%,var(--surface))}
+.tiles .need{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.tiles .hit{box-shadow:inset 0 0 0 2px var(--hit)}
+.tiles .miss{box-shadow:inset 0 0 0 2px var(--miss)}
+.k.hit{color:var(--hit-text)}.k.miss{color:var(--miss)}
+.watch{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;margin-top:14px}
+.watch a{flex:none;padding:7px 20px;border-radius:999px;background:var(--ink);color:var(--bg);font-size:15px;text-decoration:none}
+.watch a:hover{background:color-mix(in srgb,var(--ink) 86%,var(--bg))}
+.watch a:focus-visible{outline-offset:3px;border-radius:999px}
+.main{font-size:25px;line-height:1.3}
+.main+.lede{margin-top:12px}
+.strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin:0;padding:0;list-style:none}
 .strip b{display:block;font:400 28px/1.15 var(--f-display);font-variant-numeric:lining-nums tabular-nums}
-.strip span{display:block;margin-top:4px;font-size:14px;line-height:1.45;color:var(--ink-2)}
-.note{margin:-24px 0 0;font-size:13px;color:var(--muted)}
-.note.after{margin:12px 0 0}
-h2{margin:0 0 4px;padding-top:12px;border-top:1px solid var(--line);font:400 21px/1.3 var(--f-display)}
-.stops{margin:0;padding:0;list-style:none}
-.stop{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,20rem);gap:28px;align-items:start;
-  padding:20px 0;border-bottom:1px solid var(--line)}
-.stop:last-child{border-bottom:0;padding-bottom:0}
-.stop .n{margin:0;font-size:13px;color:var(--muted)}
-.stop h3{margin:3px 0 6px;font:400 19px/1.3 var(--f-display)}
-.stop p{margin:0;color:var(--ink-2);font-size:15px}
-.stop .go{display:inline-block;margin-top:10px}
-.stop picture,.stop img{display:block;width:100%;height:auto}
-/* the pictures are taken on --surface, so they sit in the frame without an edge */
-.stop picture{padding:16px;background:var(--surface);border-radius:12px}
-.findings{margin:12px 0 0;padding-left:1.4em;color:var(--ink-2)}
-.findings li{margin:6px 0;padding-left:4px}
-.findings li::marker{color:var(--ink)}
-.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:0 28px;margin:4px 0 0;padding:0;list-style:none}
-.pages a{display:block;padding:11px 0;text-decoration:none;color:var(--ink)}
-.pages b{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent)}
-.pages a:hover b{text-decoration-color:currentColor}
-.pages span{display:block;font-size:14px;color:var(--muted)}
-footer{border-top:1px solid var(--line);padding-top:14px;font-size:14px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 22px}
+.strip span{display:block;margin-top:4px;font-size:14px;line-height:1.5;color:var(--ink-2)}
+.strip+.note{margin-top:12px}
+.picture{height:212px;margin:10px 0;display:grid;align-items:center}
+.curve{display:block;width:100%;height:auto}
+.curve text{font:400 11px/1 var(--f-body);fill:var(--muted)}
+.curve path{fill:none;stroke-width:2;stroke-linejoin:round}
+.curve .axis{stroke:var(--line);stroke-width:1}
+.curve .lru{stroke:var(--miss)}.curve .sieve{stroke:var(--accent)}
+.curve .opt{stroke:var(--ink);stroke-dasharray:4 3}
+.curve text.t-lru{fill:var(--miss)}.curve text.t-sieve{fill:var(--accent)}.curve text.t-opt{fill:var(--ink)}
+table{width:100%;border-collapse:separate;border-spacing:3px;font-size:13px;line-height:1.3;color:var(--muted)}
+th{text-align:left;padding:0 2px 0 0}
+tbody th{white-space:nowrap}
+thead th{vertical-align:bottom;padding-bottom:2px}
+td{width:25%;height:42px;padding:0;border-radius:4px;text-align:center;font:400 18px/1 var(--f-display);color:var(--ink)}
+.s1{background:color-mix(in srgb,var(--accent) 5%,var(--bg))}
+.s2{background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
+.s3{background:color-mix(in srgb,var(--accent) 15%,var(--bg))}
+.s4{background:color-mix(in srgb,var(--accent) 20%,var(--bg))}
+.s5{background:color-mix(in srgb,var(--accent) 25%,var(--bg))}
+.s6{background:color-mix(in srgb,var(--accent) 30%,var(--bg))}
+.s7{background:color-mix(in srgb,var(--accent) 35%,var(--bg))}
+.s8{background:color-mix(in srgb,var(--accent) 40%,var(--bg))}
+.s9{background:color-mix(in srgb,var(--accent) 45%,var(--bg))}
+.s10{background:color-mix(in srgb,var(--accent) 50%,var(--bg))}
+.links{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px}
+.pages{margin:0;padding:0;list-style:none}
 @media (max-width: 720px){
-  main{padding:40px 18px 36px;gap:30px}
-  .strip{grid-template-columns:1fr}
-  .strip li,.strip li+li{padding:12px 0;border-left:0}
-  .strip li+li{border-top:1px solid var(--line)}
-  .stop{grid-template-columns:1fr;gap:14px}
-  .stop picture{order:2}
+  main{padding:36px 18px 32px;gap:26px}
+  .main{font-size:21px}
+  .card{padding:14px}
+  .two,.pools{grid-template-columns:minmax(0,1fr)}
+  .watch{flex-direction:column;align-items:flex-start}
+  .strip{grid-template-columns:minmax(0,1fr);gap:14px}
+  .picture{height:auto}
 }
 </style>
 <script>
@@ -98,51 +127,69 @@ footer{border-top:1px solid var(--line);padding-top:14px;font-size:14px;color:va
 <header>
   <div class="bar"><p class="eyebrow">Bufferpool Replay</p><a class="by" href="https://www.avisharma.dev" target="_top">Avi Sharma</a><button type="button" class="theme" id="themeBtn" hidden></button></div>
   <h1>Which pages should a database keep in memory?</h1>
-  <p class="lede">Real SQLite queries, replayed page by page through nine eviction policies, from plain LRU to the rules PostgreSQL and InnoDB use.</p>
+  <p class="lede">A database can often only keep some of its data in memory. When that fills up, something has to go. LRU drops whatever was used longest ago.</p>
 </header>
 
-<ul class="strip" aria-label="Headline results">
-  <li><b>{{scan_saving}}</b><span>fewer disk reads than LRU for InnoDB-style and PostgreSQL-style, when reports scan whole tables</span></li>
-  <li><b>{{scan_memory}}</b><span>the memory LRU needs to read as little</span></li>
-  <li><b>{{sieve_saving}}</b><span>fewer for SIEVE, the best of the newer policies, under the same scans</span></li>
-</ul>
-<p class="note">With half the database in memory, on two workloads that scan whole tables: an online store that runs a sales report every 3,000 queries, and an analytics database. <a href="{{findings}}">How it's measured</a></p>
-
-<section aria-labelledby="see">
-  <h2 id="see">See it</h2>
-  <ol class="stops">
-{{stops}}
-  </ol>
+<section class="card" aria-label="LRU and PostgreSQL-style after a report">
+  <div class="pools">
+{{pools}}
+  </div>
+  <div class="watch"><p class="small">A report has just read every order. The next lookup needs three pages.</p><a href="{{watch}}">Watch it</a></div>
 </section>
 
-<section aria-labelledby="found">
-  <h2 id="found">Findings</h2>
-  <ol class="findings">
-    <li>Full-table scans are where the policies differ most.</li>
-    <li>InnoDB-style's entry point for new pages helps even without scans.</li>
-    <li>Optimal shows how much is still left to gain.</li>
-    <li>Of the newer policies, SIEVE leads with scans and half the database in memory.</li>
-  </ol>
-  <p class="note after"><a href="{{findings}}">The findings, with every number</a></p>
+<section aria-label="Main result">
+  <p class="main">On a store that also runs sales reports, PostgreSQL-style reads {{pg_reads}} fewer pages from disk than LRU. SIEVE, a newer method, reads {{sieve_reads}} fewer.</p>
+  <p class="lede">For PostgreSQL-style, that's about {{pg_hdd}} less time on a hard drive, but only {{pg_ssd}} on an SSD. In an order entry workload, all nine methods read exactly the same number of pages.</p>
+  <p class="note">All with half the database in memory. Page counts leave out read-ahead. Times are estimated, not measured on real drives. <a href="{{findings}}">How it's measured</a></p>
 </section>
 
-<section aria-labelledby="all">
-  <h2 id="all">Every replay</h2>
-  <ul class="pages">
-{{pages}}
+<section class="part" aria-label="Results across two workloads">
+  <ul class="strip">
+    <li><b>{{scan_saving}}</b><span>fewer disk reads than LRU for InnoDB-style and PostgreSQL-style</span></li>
+    <li><b>{{scan_memory}}</b><span>the memory LRU needs to match the better of those two</span></li>
+    <li><b>{{sieve_saving}}</b><span>fewer disk reads than LRU for SIEVE</span></li>
   </ul>
+  <p class="note">The same half-memory test across every version of two workloads that scan whole tables: the store with reports, and an analytics database.</p>
 </section>
 
-<footer>
-  <span>Checked against an independent model, and against SQLite's own cache</span>
-  <a href="{{sources}}">Sources</a>
-  <a href="{{repo}}">Code on GitHub</a>
-</footer>
+<div class="part">
+  <div class="two">
+    <section aria-labelledby="memory">
+      <h2 id="memory">LRU needs {{sieve_memory}} the memory to match SIEVE</h2>
+      <div class="card picture">
+{{curve}}
+      </div>
+      <p class="small">Optimal, which knows what comes next, reads {{opt_reads}} less than LRU, so there's still room to improve. <a href="reports/">Open the memory curve</a></p>
+    </section>
+    <section aria-labelledby="often">
+      <h2 id="often">More reports, bigger savings</h2>
+      <div class="card picture">
+{{grid}}
+      </div>
+      <p class="small">InnoDB-style reads {{often}} fewer pages than LRU with a report every 1,000 queries, and {{rare}} fewer with one every 10,000. <a href="grid/">Open the grid</a></p>
+    </section>
+  </div>
+  <p class="note">Both on the store with reports, with half the database in memory.</p>
+</div>
+
+<div class="part two">
+  <section aria-labelledby="checked">
+    <h2 id="checked">How it was checked</h2>
+    <p class="small">LRU here reads within 1% of the pages SQLite's own cache reads, on both store workloads. A separate Python model of all nine methods agrees on the small replays, and on the store with reports at one memory size. For Optimal, only the hits are compared.</p>
+    <p class="small links"><a href="{{findings}}">All findings</a><a href="{{sources}}">Sources</a><a href="{{repo}}">Code on GitHub</a></p>
+  </section>
+  <section aria-labelledby="more">
+    <h2 id="more">More replays</h2>
+    <ul class="pages small">
+{{pages}}
+    </ul>
+  </section>
+</div>
 </main>
 <script>
 "use strict";
 /* The theme button, as in the viewer: follows the system until clicked, then
-   remembered for every page. A picked theme also picks the preview pictures. */
+   remembered for every page. */
 (() => {
   const root = document.documentElement, btn = document.getElementById("themeBtn");
   const SUN =
@@ -156,8 +203,6 @@ footer{border-top:1px solid var(--line);padding-top:14px;font-size:14px;color:va
     btn.innerHTML = d ? SUN : MOON;
     btn.setAttribute("aria-label", d ? "Switch to light" : "Switch to dark");
     btn.title = btn.getAttribute("aria-label");
-    for (const s of document.querySelectorAll("picture source"))
-      s.media = root.dataset.theme ? (d ? "all" : "not all") : "(prefers-color-scheme: dark)";
   }
   btn.addEventListener("click", () => {
     const t = dark() ? "light" : "dark";

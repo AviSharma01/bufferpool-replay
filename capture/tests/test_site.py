@@ -153,14 +153,59 @@ def test_harden_refuses_pages_it_cant_lock_down(page: str, error: str) -> None:
         build_site.harden(page, "../", SHARE)
 
 
+def sweep(reads: dict[str, list[int]], sqlite: int = 0) -> dict:
+    """A made-up sweep of 100 pages at 25, 50 and 100 frames; each policy's times fall
+    half as far below LRU's as its reads do."""
+    sizes = [25, 50, 100]
+    points = [
+        {
+            "policy": policy,
+            "frames": f,
+            "disk_reads": n,
+            "ssd_ms_per_query": 1 + n / reads["lru"][i],
+            "hdd_ms_per_query": n / reads["lru"][i],
+            "lru_frames": 80,
+        }
+        for policy, row in reads.items()
+        for i, (f, n) in enumerate(zip(sizes, row, strict=True))
+    ]
+    cache = [{"pages": 50, "reads": sqlite}] if sqlite else []
+    return {"pages": 100, "sizes": sizes, "points": points, "sqlite_cache": cache}
+
+
+NINE = ["fifo", "lru", "clock", "pg", "innodb", "opt", "sieve", "s3fifo", "arc"]
+SWEEPS = {
+    "reports": sweep(
+        {"lru": [900, 800, 100], "pg": [850, 600, 100], "sieve": [700, 500, 100]}
+        | {"opt": [500, 200, 100]},
+        sqlite=801,
+    ),
+    "oltp": sweep({"lru": [900, 800, 100]}, sqlite=798),
+    "warehouse": sweep({p: [70 + i, 50, 50] for i, p in enumerate(NINE)}),
+}
+POOLS = [
+    {
+        "name": "LRU",
+        "kind": "miss",
+        "gone": 2,
+        "tiles": [["p1", "need miss"], ["p80", "tint"], ["p79", "tint"]],
+    },
+    {
+        "name": "PostgreSQL-style",
+        "kind": "hit",
+        "gone": 0,
+        "tiles": [["p1", "need hit"], ["p2", "need"], ["p5", "need"]],
+    },
+]
+
+
 def test_the_real_templates_harden_and_pass_the_static_check() -> None:
     for template in ["index.html", "sweep.html"]:
         page = build_site.harden(
             (REPO / "viewer" / template).read_text(), "../", SHARE, {"title": "T"}
         )
         assert check_site.check_page(template, page) == []
-    sizes = {i: (600, 300) for i in range(1, len(build_site.STOPS) + 1)}
-    front = build_site.lock(build_site.front_page(sizes), "", SHARE)
+    front = build_site.lock(build_site.front_page(SWEEPS, POOLS), "", SHARE)
     assert check_site.check_page("index.html", front) == []
     numbers = json.loads(build_site.NUMBERS.read_text())
     assert check_site.check_front(front, numbers) == []
@@ -171,8 +216,7 @@ def test_the_real_templates_harden_and_pass_the_static_check() -> None:
 
 
 def test_the_grid_check_catches_a_page_that_disagrees_with_its_numbers() -> None:
-    sizes = {i: (600, 300) for i in range(1, len(build_site.STOPS) + 1)}
-    front = build_site.front_page(sizes)
+    front = build_site.front_page(SWEEPS, POOLS)
     grid = build_site.grid_page()
     data = json.loads(build_site.GRID_NUMBERS.read_text())
     mid = data["cells"]["innodb"]["1/2"][0][0][0]
@@ -185,6 +229,39 @@ def test_the_grid_check_catches_a_page_that_disagrees_with_its_numbers() -> None
     assert "isn't findings.py's" in check_site.check_grid(grid, front, stale)[0]
     old_front = front.replace(build_site.grid_spans(data)["often"], "50–60%")
     assert "doesn't quote grid.json" in check_site.check_grid(grid, old_front, data)[0]
+    old_cell = front.replace(f">{mid}%</td>", f">{mid + 1}%</td>", 1)
+    assert "small table" in check_site.check_grid(grid, old_cell, data)[0]
+
+
+def test_the_front_pages_results_are_the_sweeps() -> None:
+    page = build_site.front_page(SWEEPS, POOLS)
+    assert check_site.check_results(page, SWEEPS) == []
+    text = check_site.text_of(page)
+    assert "PostgreSQL-style reads 25% fewer pages" in text
+    assert "about 25% less time on a hard drive, but only 12% on an SSD" in text
+    assert "SIEVE, a newer method, reads 38% fewer" in text and "LRU needs 1.6×" in text
+    for old, new in [("reads 25% fewer", "reads 26% fewer"), ("only 12% on", "only 11% on")]:
+        assert "doesn't say" in check_site.check_results(page.replace(old, new), SWEEPS)[0]
+    moved = re.sub(r'(<path class="sieve" d="M[\d.]+,)[\d.]+', r"\g<1>99.0", page)
+    assert check_site.check_results(moved, SWEEPS) == [
+        "index.html: the curve's sieve line isn't the sweep's"
+    ]
+
+
+def test_the_front_page_refuses_a_sentence_that_stopped_being_true() -> None:
+    untied = dict(SWEEPS, warehouse=sweep({p: [70, 50 + (p == "arc"), 50] for p in NINE}))
+    drifted = dict(SWEEPS, oltp=sweep({"lru": [900, 800, 100]}, sqlite=780))
+    for sweeps, why in [(untied, "same number of pages"), (drifted, "within 1%")]:
+        with pytest.raises(ValueError, match=why):
+            build_site.front_page(sweeps, POOLS)
+        page = build_site.front_page(SWEEPS, POOLS)
+        assert check_site.check_results(page, sweeps), "the check sees it too"
+    kept = [dict(POOLS[0], gone=1), POOLS[1]]
+    with pytest.raises(ValueError, match="no longer shows"):
+        build_site.front_page(SWEEPS, kept)
+    short = [POOLS[0], dict(POOLS[1], tiles=POOLS[1]["tiles"][:2])]
+    with pytest.raises(ValueError, match="three pages"):
+        build_site.front_page(SWEEPS, short)
 
 
 @pytest.mark.parametrize(
@@ -267,7 +344,7 @@ def test_links_must_lead_to_a_file_on_the_site(tmp_path: Path) -> None:
         '<a href="https://github.com/x">y</a><a href="#top">z</a>'
     )
     assert check_site.check_links(tmp_path, "index.html", page) == []
-    for bad in ['<a href="sho/">', '<img src="previews/none.png">']:
+    for bad in ['<a href="sho/">', '<img src="none.png">']:
         assert "leads nowhere" in check_site.check_links(tmp_path, "index.html", bad)[0]
     (tmp_path.parent / "outside.txt").write_text("x")  # exists, but not on the site
     outside = '<a href="../outside.txt">'

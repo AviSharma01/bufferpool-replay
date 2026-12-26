@@ -7,16 +7,19 @@ Pages: one Content-Security-Policy each, ahead of every script and style, whose
 hashes are exactly those of the page's own scripts and styles; no Google Fonts;
 no outside address but the repo's, the portfolio's and the SVG namespace; every
 link and picture on the site pointing at a file that exists. The front page: no slot left
-unfilled, and its headline numbers exactly those verify/findings.py checked
-(site/headline.json). The grid page: no slot left, its sentence findings.py's
-own for those numbers, and its table, as built, the numbers in site/grid.json;
-the front page's grid stop quotes the same.
+unfilled, its headline numbers exactly those verify/findings.py checked
+(site/headline.json), every sentence with a result in it matching the sweeps on
+the site, and its curve theirs. The grid page: no slot left, its sentence
+findings.py's own for those numbers, and its table, as built, the numbers in
+site/grid.json; the front page's small table and its line on it say the same.
 Browser (Chromium, served over local HTTP as Pages serves it), light and dark:
 every page loads with no errors, nothing blocked by the policy and no request
 leaving the site, while loading and clicking through its controls; both hosted
 fonts loaded and no text in another weight; its content drawn under its hosted
-name; no sideways scrolling at phone width. Stop 1's link opens the replay at the step and on the
-pools it names. On the grid, every policy and memory shows its own numbers,
+name; no sideways scrolling at phone width. "Watch it" opens the replay at the step and
+on the pools it names, and the front page shows those pools exactly as the replay
+does. On the grid and the front page's small one, every number can be read on its
+shade. On the grid, every policy and memory shows its own numbers,
 shade and sentence, every number readable on its shade (3:1, large text), and
 picking a cell says what it holds; every cell shows the keyboard's focus.
 The simple view (check_story.py): its story and every step of it against the run.
@@ -37,6 +40,7 @@ from urllib.parse import urldefrag
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "verify")]
+import compare  # noqa: E402
 import findings  # noqa: E402
 
 import build_site  # noqa: E402
@@ -72,9 +76,7 @@ def expected() -> set[str]:
     pages = {f"{p.name}/index.html" for p in build_site.PAGES} | {"index.html", "grid/index.html"}
     fonts = {f"fonts/{file}" for _, file, _ in build_site.FONT_FACES}
     fonts |= {f"fonts/{file}" for file in build_site.FONT_LICENCES}
-    stops = range(1, len(build_site.STOPS) + 1)
-    pictures = {build_site.preview(i, t) for i in stops for t in build_site.THEMES}
-    return pages | fonts | pictures | set(PICTURES) | {"favicon.svg"}
+    return pages | fonts | set(PICTURES) | {"favicon.svg"}
 
 
 def check_files(site: Path) -> list[str]:
@@ -183,13 +185,83 @@ def check_front(page: str, numbers: dict[str, str]) -> list[str]:
     return problems
 
 
+def check_results(page: str, sweeps: dict[str, dict]) -> list[str]:
+    """Every sentence with a result in it, worked out again from the sweeps on the
+    site; the claims with no figure in them; and the curve's own numbers."""
+    reads: dict[str, dict[str, dict[int, dict]]] = {}
+    for name, s in sweeps.items():
+        for p in s["points"]:
+            reads.setdefault(name, {}).setdefault(p["policy"], {})[p["frames"]] = p
+    half = {n: max(f for f in s["sizes"] if 2 * f <= s["pages"]) for n, s in sweeps.items()}
+
+    def cut(policy: str, key: str = "disk_reads") -> str:
+        lru, other = (reads["reports"][p][half["reports"]][key] for p in ("lru", policy))
+        return f"{round((lru - other) / lru * 100)}%"
+
+    sieve = reads["reports"]["sieve"][half["reports"]]
+    text = " ".join(text_of(page).split())
+    problems = [
+        f"index.html doesn't say {line!r}"
+        for line in [
+            f"PostgreSQL-style reads {cut('pg')} fewer pages from disk than LRU. "
+            f"SIEVE, a newer method, reads {cut('sieve')} fewer.",
+            f"For PostgreSQL-style, that's about {cut('pg', 'hdd_ms_per_query')} less time on a "
+            f"hard drive, but only {cut('pg', 'ssd_ms_per_query')} on an SSD.",
+            "All with half the database in memory. Page counts leave out read-ahead. "
+            "Times are estimated, not measured on real drives.",
+            f"LRU needs {sieve['lru_frames'] / half['reports']:.1f}× the memory to match SIEVE",
+            f"Optimal, which knows what comes next, reads {cut('opt')} less than LRU",
+            "Both on the store with reports, with half the database in memory.",
+            "A separate Python model of all nine methods agrees on the small replays, and on "
+            "the store with reports at one memory size. For Optimal, only the hits are compared.",
+        ]
+        if line not in text
+    ]
+    tied = {p[half["warehouse"]]["disk_reads"] for p in reads["warehouse"].values()}
+    if "all nine methods read exactly the same number of pages" in text and (
+        len(tied) != 1 or len(reads["warehouse"]) != 9
+    ):
+        problems.append(f"index.html: the order entry reads aren't all the same: {sorted(tied)}")
+    for name in ("reports", "oltp"):
+        for c in sweeps[name]["sqlite_cache"]:
+            ours = reads[name]["lru"][c["pages"]]["disk_reads"]
+            if abs(ours - c["reads"]) > 0.01 * c["reads"]:
+                problems.append(f"index.html: LRU isn't within 1% of SQLite on {name}")
+    small = {p.trace for p in build_site.PAGES if p.kind == "viewer"}
+    if not small <= {f"{t}.trace.json" for t in compare.TRACES}:
+        problems.append("index.html: the model doesn't replay every small replay on the site")
+    if compare.SWEEP_TRACE.name != "reports.trace.json.gz":
+        problems.append("index.html: the model's sweep isn't the store with reports")
+    return problems + check_curve(page, reads["reports"])
+
+
+def check_curve(page: str, reads: dict[str, dict[int, dict]]) -> list[str]:
+    """Each line, turned back into disk reads, is that policy's at every size; its
+    bottom is zero reads and the sizes run left to right."""
+    problems = []
+    most = max(p["disk_reads"] for q in ("lru", "sieve", "opt") for p in reads[q].values())
+    for policy in ("lru", "sieve", "opt"):
+        path = re.search(rf'<path class="{policy}" d="M([\d., ]+)"/>', page)
+        spots = [tuple(map(float, s.split(","))) for s in path[1].split()] if path else []
+        want = [reads[policy][f]["disk_reads"] for f in sorted(reads[policy])]
+        shown = [(144 - y) / 136 * most for _, y in spots]
+        if (
+            len(shown) != len(want)
+            or any(abs(a - b) > 0.002 * most for a, b in zip(shown, want, strict=False))
+            or [x for x, _ in spots] != sorted(x for x, _ in spots)
+        ):
+            problems.append(f"index.html: the curve's {policy} line isn't the sweep's")
+    return problems
+
+
 def text_of(fragment: str) -> str:
     """What a reader sees of an HTML fragment."""
     return html.unescape(re.sub(r"<[^>]+>", "", fragment))
 
 
 def check_grid(page: str, front: str, data: dict) -> list[str]:
-    """The grid page as built, and the front page's grid stop, against grid.json."""
+    """The grid page as built, and the front page's small table and the line under
+    it, against grid.json."""
     problems = [
         f"grid/index.html: slot {{{{{s}}}}} left unfilled" for s in build_site.SLOT.findall(page)
     ]
@@ -205,9 +277,15 @@ def check_grid(page: str, front: str, data: dict) -> list[str]:
     if shown != [(build_site.shade(c[0]), str(c[0])) for c in flat]:
         problems.append(f"grid/index.html: table {shown}, grid.json says {[c[0] for c in flat]}")
     spans = build_site.grid_spans(data)
-    answer = build_site.STOPS[-1].answer.format(**spans)
-    if html.escape(answer) not in front:
-        problems.append("index.html: the grid stop doesn't quote grid.json")
+    line = (
+        f"InnoDB-style reads {spans['often']} fewer pages than LRU with a report every "
+        f"1,000 queries, and {spans['rare']} fewer with one every 10,000."
+    )
+    if line not in " ".join(text_of(front).split()):
+        problems.append("index.html: its line on the grid doesn't quote grid.json")
+    small = re.findall(r'<td class="(s\d+)">(-?\d+)%</td>', front)
+    if small != [(build_site.shade(c[0]), str(c[0])) for c in flat]:
+        problems.append(f"index.html: small table {small}, grid.json says {[c[0] for c in flat]}")
     return problems
 
 
@@ -221,7 +299,16 @@ def check_static(site: Path) -> list[str]:
     problems += check_served_text(site)
     if (site / "index.html").is_file():
         numbers = json.loads(build_site.NUMBERS.read_text(encoding="utf-8"))
-        problems += check_front((site / "index.html").read_text(encoding="utf-8"), numbers)
+        front = (site / "index.html").read_text(encoding="utf-8")
+        problems += check_front(front, numbers)
+        sweeps = {
+            p.name: build_site.embedded(
+                (site / p.name / "index.html").read_text(encoding="utf-8"), "sweep"
+            )
+            for p in build_site.PAGES
+            if p.kind == "sweep" and (site / p.name / "index.html").is_file()
+        }
+        problems += check_results(front, sweeps)
     if (site / "grid" / "index.html").is_file() and (site / "index.html").is_file():
         problems += check_grid(
             (site / "grid" / "index.html").read_text(encoding="utf-8"),
@@ -255,10 +342,11 @@ DRAWN = {
     " && $('answer').textContent !== ''",
     "grid": "document.querySelectorAll('.cell').length === 9"
     " && document.querySelectorAll('[data-policy]').length >= 5 && !$('themeBtn').hidden",
-    "index": f"document.querySelectorAll('.stop').length === {len(build_site.STOPS)}"
-    " && !$('themeBtn').hidden"
-    f" && document.querySelectorAll('.pages a').length === {len(build_site.PAGES)}"
-    " && [...document.images].every(i => i.complete && i.naturalWidth > 0)",
+    "index": "document.querySelectorAll('.tiles span').length === 16"
+    " && document.querySelectorAll('.curve path').length === 4"
+    " && document.querySelectorAll('td').length === 9 && !$('themeBtn').hidden"
+    " && document.querySelectorAll('.pages a').length"
+    f" === {sum(p.listed is not None for p in build_site.PAGES)}",
 }
 # What a hosted page says about itself: its name, and the viewer's wording.
 NAMED = {
@@ -375,6 +463,10 @@ OTHER_WEIGHTS = """() => [...new Set([...document.body.querySelectorAll("*")]
   .map(e => e.tagName.toLowerCase() + " " + getComputedStyle(e).fontWeight))]"""
 
 
+SMALL_CELLS = """() => [...document.querySelectorAll("td")].map(c => {
+  const st = getComputedStyle(c); return [c.textContent, st.color, st.backgroundColor]; })"""
+
+
 def visit(page, url: str, kind: str, name: str, label: str | None) -> list[str]:
     problems = []
     page.goto(url, wait_until="networkidle")
@@ -410,34 +502,32 @@ def visit(page, url: str, kind: str, name: str, label: str | None) -> list[str]:
     if kind == "grid":
         problems += check_grid_views(page, name)
         problems += check_cell_focus(page, name)
+    if kind == "index":
+        for text, ink, fill in page.evaluate(SMALL_CELLS):
+            if contrast(ink, fill) < 4.5:
+                problems.append(f"{name}: {text} in the small table is hard to read")
     return problems + [f"{name}: blocked {b}" for b in page.evaluate("window.__blocked")]
 
 
-# The theme a page shows, what its button offers, and the previews it picks.
+# The theme a page shows, and what its button offers.
 THEME_NOW = """() => ({theme: getComputedStyle(document.body).backgroundColor,
-  offer: document.getElementById('themeBtn').getAttribute('aria-label'),
-  previews: [...document.querySelectorAll('picture img')]
-    .map(i => i.currentSrc.split('/').pop())})"""
+  offer: document.getElementById('themeBtn').getAttribute('aria-label')})"""
 
 
 def check_theme_button(browser, base: str) -> list[str]:
-    """On a dark Mac, the front page's button turns it light, with light
-    previews; the grid and a replay then open light too."""
+    """On a dark Mac, the front page's button turns it light; the grid and a replay
+    then open light too."""
     problems: list[str] = []
     errors: list[str] = []
     ctx, page = open_page(browser, "dark", {"width": 1280, "height": 900}, errors, base)
     page.goto(base, wait_until="networkidle")
     dark = page.evaluate(THEME_NOW)
-    if dark["offer"] != "Switch to light" or not all("dark" in p for p in dark["previews"]):
+    if dark["offer"] != "Switch to light":
         problems.append(f"index.html on a dark system: {dark}")
     page.click("#themeBtn")
     page.wait_for_timeout(300)
     light = page.evaluate(THEME_NOW)
-    if (
-        light["offer"] != "Switch to dark"
-        or light["theme"] == dark["theme"]
-        or not all("light" in p for p in light["previews"])
-    ):
+    if light["offer"] != "Switch to dark" or light["theme"] == dark["theme"]:
         problems.append(f"index.html's theme button didn't turn it light: {light}")
     for path in ("grid/", build_site.PAGES[0].name + "/"):
         page.goto(base + path, wait_until="networkidle")
@@ -460,6 +550,13 @@ def open_page(browser, theme: str, viewport: dict, errors: list[str], base: str)
 
     page.route(re.compile(r"^(?!" + re.escape(base) + ")"), outside)
     return ctx, page
+
+
+# The front page's pools, in the shape build_site.POOLS_NOW reads the replay's.
+FRONT_POOLS = """() => [...document.querySelectorAll(".pools > div")].map(d => [
+  d.querySelector("h2").textContent,
+  d.querySelector(".k").classList.contains("hit") ? "hit" : "miss",
+  [...d.querySelectorAll(".tiles span")].map(t => [t.textContent, t.className])])"""
 
 
 def check_browser(site: Path) -> list[str]:
@@ -498,15 +595,23 @@ def check_browser(site: Path) -> list[str]:
         problems += check_frame.check(browser, site)
         story = (site / check_story.PAGE.name / "index.html").read_text(encoding="utf-8")
         problems += check_story.check(browser, base, story)
-        stop = build_site.STOPS[0]
         errors = []
         ctx, page = open_page(browser, "light", {"width": 1280, "height": 900}, errors, base)
-        page.goto(base + stop.href, wait_until="networkidle")
-        link = dict(part.split("=") for part in stop.href.split("#")[1].split("&"))
+        page.goto(base, wait_until="networkidle")
+        front = page.evaluate(FRONT_POOLS)
+        page.click(".watch a")
+        page.wait_for_function("() => window.bpsim && bpsim.accesses() > 0")
+        watch = build_site.WATCH
+        if page.url != base + watch:
+            problems.append(f"Watch it opened {page.url}, not {watch}")
+        shown = page.evaluate(build_site.POOLS_NOW)
+        if front != [[p["name"], p["kind"], p["tiles"]] for p in shown]:
+            problems.append(f"the front page's pools {front} aren't the replay's {shown}")
+        link = dict(part.split("=") for part in watch.split("#")[1].split("&"))
         want = [int(link["step"]) - 1, link["open"], link["with"].split(",")]
         if not page.evaluate(LINKED, want):
-            problems.append(f"{stop.href}: doesn't open where its link says")
-        problems += [f"{stop.href}: {e}" for e in errors]
+            problems.append(f"{watch}: doesn't open where its link says")
+        problems += [f"{watch}: {e}" for e in errors]
         ctx.close()
         browser.close()
     server.shutdown()
