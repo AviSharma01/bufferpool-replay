@@ -2,7 +2,7 @@
 
     python verify/browser.py      # needs the release engine and Playwright
 
-For a set of runs (every shipped trace, a free-page scenario, tiny and large
+For a set of runs (the five small traces, a free-page scenario, tiny and large
 pools, read-ahead on and off), on a desktop page in light mode and a phone page
 in dark mode:
 

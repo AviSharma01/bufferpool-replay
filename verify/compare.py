@@ -1,5 +1,5 @@
-"""Compare the engine with the independent model (model.py) on every shipped
-trace plus a free-page scenario: every policy and each setting that changes
+"""Compare the engine with the independent model (model.py) on the five small
+traces plus a free-page scenario: every policy and each setting that changes
 one (POLICIES), pool sizes from 1 to 32, both drives, read-ahead auto, off, 1
 and 3 pages. About 4,700 runs, ~1 min.
 
@@ -62,7 +62,7 @@ def build() -> Path:
 
 
 def traces(work: Path) -> dict[str, Path]:
-    """The shipped traces, plus freed.sql captured fresh."""
+    """The five small traces, plus freed.sql captured fresh."""
     found = {name: REPO / "traces" / f"{name}.trace.json" for name in TRACES}
     freed = work / "freed.trace.json"
     capture = [sys.executable, str(REPO / "capture" / "capture.py"), str(HERE / "freed.sql")]

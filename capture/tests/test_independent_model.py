@@ -1,6 +1,6 @@
 """The engine against the independent model in verify/ (see verify/model.py).
 
-The comparison covers every shipped trace and a free-page scenario: every
+The comparison covers the five small traces and a free-page scenario: every
 policy and setting in compare.POLICIES, pool sizes 1-32, both drives,
 read-ahead auto/off/1/3 (about 4,700 runs), and each of them at one size of a
 sweep of a workload trace. A short fuzz adds random traces (verify/fuzz.py, ~10 s). Both build

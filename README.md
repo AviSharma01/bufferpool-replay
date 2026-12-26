@@ -3,6 +3,9 @@
 Replays real SQLite page reads through nine buffer-pool eviction policies, to
 see how much memory each one needs for the same work.
 
+This started in my OS class at UBC, where we drew one of these methods by hand. I
+wanted to visualize and see if the newer ones really do any better.
+
 **[Live demo](https://avisharma01.github.io/bufferpool-replay/)**: step through a
 query page by page, compare the memory curves, and vary the workload.
 
@@ -32,8 +35,9 @@ Three more findings, the full numbers and the sources: [FINDINGS.md](FINDINGS.md
 
 ## How it's checked
 
-- An independent Python model replays every shipped trace, and the engine must
-  agree with it exactly. A fuzzer does the same on random traces.
+- An independent Python model replays the small traces, and the reports one at
+  one memory size, and the engine must agree with it. For Optimal, only the hits
+  are compared. A fuzzer does the same on random traces.
 - The engine's LRU reads within 1% of the pages SQLite's own page cache reads
   on the same queries, and within 0.1% from 256 pages up.
 - `verify/findings.py --check` recomputes every number in FINDINGS.md and in
