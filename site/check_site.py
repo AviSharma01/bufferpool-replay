@@ -19,6 +19,7 @@ name; no sideways scrolling at phone width. Stop 1's link opens the replay at th
 pools it names. On the grid, every policy and memory shows its own numbers,
 shade and sentence, every number readable on its shade (3:1, large text), and
 picking a cell says what it holds.
+The simple view (check_story.py): its story and every step of it against the run.
 In a frame, as on my portfolio (check_frame.py): who hears its messages, Escape,
 links, ?theme= and four sizes; and none of it when a page is on its own.
 
@@ -40,6 +41,7 @@ import findings  # noqa: E402
 
 import build_site  # noqa: E402
 import check_frame  # noqa: E402
+import check_story  # noqa: E402
 
 PAGE_LIMIT = 1_500_000  # bytes; the viewer pages are ~0.5 MB
 PICTURE_LIMIT = 300_000
@@ -224,6 +226,11 @@ def check_static(site: Path) -> list[str]:
         problems += check_grid(
             (site / "grid" / "index.html").read_text(encoding="utf-8"),
             (site / "index.html").read_text(encoding="utf-8"),
+            json.loads(build_site.GRID_NUMBERS.read_text(encoding="utf-8")),
+        )
+    if (story := site / check_story.PAGE.name / "index.html").is_file():
+        problems += check_story.check_facts(
+            story.read_text(encoding="utf-8"),
             json.loads(build_site.GRID_NUMBERS.read_text(encoding="utf-8")),
         )
     return problems
@@ -474,6 +481,8 @@ def check_browser(site: Path) -> list[str]:
             ctx.close()
         problems += check_theme_button(browser, base)
         problems += check_frame.check(browser, site)
+        story = (site / check_story.PAGE.name / "index.html").read_text(encoding="utf-8")
+        problems += check_story.check(browser, base, story)
         stop = build_site.STOPS[0]
         errors = []
         ctx, page = open_page(browser, "light", {"width": 1280, "height": 900}, errors, base)

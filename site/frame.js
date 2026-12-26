@@ -50,7 +50,8 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
-    if (!document.getElementById("app")?.hidden) tell("bufferpool:ready"); // hidden: the run didn't load
+    const views = [...document.querySelectorAll("#app,#simple")];
+    if (!views.length || views.some(v => !v.hidden)) tell("bufferpool:ready"); // all hidden: the run didn't load
   });
 
   /* Escape closes what's open on the page first. A held key doesn't count twice. */

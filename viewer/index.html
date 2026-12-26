@@ -352,6 +352,43 @@ summary b{color:var(--ink)}
 
 .foot{max-width:100ch;font-size:12px;color:var(--muted)}
 .foot a{color:inherit;text-underline-offset:3px;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent)}
+/* the simple view: one story and two pools, for a link that asks for it */
+.simple{max-width:920px;margin:0 auto;padding:22px 24px 24px;display:flex;flex-direction:column;gap:18px}
+.simple p{margin:0}
+.shead{display:flex;align-items:center;justify-content:space-between;margin:-8px 0} /* no taller than the link */
+.simple .home{font-size:12.5px;color:var(--muted);text-underline-offset:3px;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent)}
+.simple .home:hover{color:var(--ink);text-decoration-color:currentColor}
+/* every line of the story sits in one cell, as tall as the longest, so nothing below it moves */
+.story{display:grid;font-size:20px;line-height:1.4;letter-spacing:-.005em}
+.story p{grid-area:1/1}
+.story p:not(.on){visibility:hidden}
+.story a{color:inherit;text-underline-offset:4px;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent)}
+.story a:hover{text-decoration-color:currentColor}
+.sneed{font-size:14px;color:var(--ink-2)}
+.spair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 36px}
+.spool{min-width:0;font-size:14px;color:var(--ink-2)}
+.spool h2{margin:0;font-size:17px;color:var(--ink)}
+.spool .k.hit{color:var(--hit-text)}.spool .k.miss{color:var(--miss)}
+.spool .gone{min-height:1.5em}
+.stiles{display:grid;gap:5px;margin:10px 0;max-width:460px}
+.stiles span{aspect-ratio:1;max-height:52px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-family:var(--f-mono);font-size:12px;color:var(--ink);background:color-mix(in srgb,var(--ink) 8%,var(--bg))}
+.stiles .free{background:color-mix(in srgb,var(--ink) 3%,var(--bg))}
+.stiles .tint,.skey i{background:color-mix(in srgb,var(--c) 34%,var(--bg))}
+.stiles .need{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.stiles .need.hit{box-shadow:inset 0 0 0 3px var(--hit)}
+.stiles .need.miss{box-shadow:inset 0 0 0 3px var(--miss)}
+.skey{font-size:12.5px;color:var(--muted)}
+.skey span{white-space:nowrap}
+.skey i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.sline{position:relative;touch-action:pan-y;cursor:ew-resize;user-select:none;border-radius:3px}
+.sline canvas{display:block;width:100%;height:16px}
+.sline .tlhere{top:-3px;bottom:-3px}
+#sScrub:focus-visible+.sline{outline:2px solid var(--accent);outline-offset:5px}
+.simple .sat{margin-top:8px;font-size:12.5px;color:var(--muted)}
+.sgo{display:flex;flex-wrap:wrap;gap:8px}
+#sPlay{background:var(--ink);color:var(--bg);min-width:104px} /* room for "Play again" */
+#sAll{margin-left:auto}
+
 #drop{max-width:520px;margin:18vh auto 0;padding:36px 24px;border:2px dashed var(--line);border-radius:6px;text-align:center;color:var(--ink-2)}
 #error{max-width:520px;margin:24px auto;padding:0 20px;color:var(--miss)}
 body.dragging #drop,body.dragging .app{outline:2px dashed var(--muted);outline-offset:6px}
@@ -363,10 +400,20 @@ body.dragging #drop,body.dragging .app{outline:2px dashed var(--muted);outline-o
   #pools{grid-template-columns:repeat(2,minmax(0,1fr))}
   .dock{bottom:8px;padding:6px 10px 8px;border-radius:8px}
   .dhead2 .wide{display:none}
+  .simple{padding:16px 16px 20px;gap:14px}
+  .story{font-size:17px}
+  .spair{grid-template-columns:minmax(0,1fr);gap:12px}
   dialog{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;padding:16px}
   .panel{padding:12px 0 0}
 }
+@media (max-width:560px){.sneed{min-height:3em}} /* its longest line takes two there */
+@media (max-width:340px){.spool{font-size:13px}} /* so a miss keeps to one line */
 @media (max-width:480px){
+  .stiles{margin:6px 0}
+  .spool h2{font-size:15px}
+  .skey{order:1} /* so Play is on the first screen */
+  .sgo button{flex:1}
+  #sAll{flex:1 0 100%;margin:0}
   .walknav{flex-wrap:wrap}
   .walknav .dots,.walknav .tally{flex:1 0 100%;margin:0;text-align:left}
   .walknav button{flex:1}
@@ -458,6 +505,25 @@ body.dragging #drop,body.dragging .app{outline:2px dashed var(--muted);outline-o
     </details>
   </div>
 </div>
+
+<main class="simple" id="simple" hidden>
+  <div class="shead"><a class="home" href="../">← Bufferpool Replay</a><button type="button" class="icon" id="sTheme"></button></div>
+  <h1 class="sr" id="sTitle"></h1>
+  <div class="story" id="story" aria-live="polite"></div>
+  <p class="sneed" id="sNeed"></p>
+  <div class="spair" id="sPair"></div>
+  <p class="skey" id="sKey">Hit: already in memory. Miss: had to be read from disk. Outlined: a page this query needs. </p>
+  <div>
+    <label class="sr" for="sScrub">Page request</label><input class="sr" type="range" id="sScrub" min="0" value="0">
+    <div class="sline" id="sWrap"><canvas id="sCanvas" aria-hidden="true"></canvas><span class="tlhere" id="sHere" hidden></span></div>
+    <p class="sat" id="sAt"></p>
+  </div>
+  <div class="sgo" role="group" aria-label="Playback">
+    <button type="button" id="sPrev">Previous</button><button type="button" id="sPlay">Play</button><button type="button" id="sNext">Next</button>
+    <button type="button" id="sAll"></button>
+  </div>
+  <p class="sr" id="sSay" aria-live="polite"></p>
+</main>
 
 <div class="dock" id="dock" hidden aria-label="Timeline, kept in view">
   <div class="dhead2"><span><span class="wide">Every page request · </span><span id="dockName"></span></span><span class="note" id="dockNote"></span><span class="r" id="dockPos"></span></div>
@@ -606,6 +672,8 @@ const view = {
   mode: "step", // "step" or "race"
   at: -1, // the access shown; -1 before the first
   playing: false,
+  playId: 0, // the latest press of Play; an older one stops
+  simple: false, // the story and its two pools, in place of the full view
   raceId: 0, // bumped to cancel a running race or step animation
   diskCells: {}, // page -> its cell in the disk strip
   linkTaken: false // the address's #step=...&open=... is read for the first run only
@@ -658,7 +726,10 @@ function start(data) {
 
   $("drop").hidden = true;
   $("error").hidden = true;
-  $("app").hidden = false;
+  view.simple = tellsStory(link);
+  $("app").hidden = view.simple;
+  $("simple").hidden = !view.simple;
+  if (view.simple) buildSimple();
   $("title").textContent = LABELS.title || `${state.data.scenario}.db`;
   if (LABELS.title) document.title = LABELS.title;
   $("home").hidden = !LABELS.hosted; // the local tool's pages have no front page
@@ -687,11 +758,12 @@ function start(data) {
   buildTimeline();
   setModeUI();
   $("howHint").hidden = seenHow();
+  if (view.simple) link.at ??= STORY.step - 1;
   jump(link.at ?? (state.moments.length && state.moments[0].k > 0 ? state.moments[0].k - 1 : -1));
 }
 /* A link can open the page's own run at a step, on a pool, with others drawn
-   beside it: #step=32&open=lru&with=pg. Read once, so a run file dropped later
-   opens as usual. */
+   beside it: #step=32&open=lru&with=pg. Adding view=simple asks for the simple
+   view. Read once, so a run file dropped later opens as usual. */
 function takeLink() {
   if (view.linkTaken) return {};
   view.linkTaken = true;
@@ -700,6 +772,7 @@ function takeLink() {
   return {
     open: allPools().find(p => p === q.get("open")),
     with: (q.get("with") || "").split(",").filter(p => allPools().includes(p)),
+    simple: q.get("view") === "simple",
     at: Number.isInteger(step) && step >= 1 && step <= state.accesses ? step - 1 : undefined
   };
 }
@@ -1200,6 +1273,7 @@ function buildTimeline() {
 function drawTimeline() {
   drawStrip($("tlCanvas"), 28);
   if (!$("dock").hidden) drawStrip($("dockCanvas"), 14);
+  if (view.simple) drawStrip($("sCanvas"), 16);
 }
 function drawStrip(cv, H) {
   const W = cv.clientWidth || 600,
@@ -1233,7 +1307,7 @@ function drawStrip(cv, H) {
       g.beginPath();
       if (g.roundRect) g.roundRect(x, y, w, h, r);
       else g.rect(x, y, w, h);
-      if (e.kind === "hit" && e.read_ahead_hit) {
+      if (e.kind === "hit" && e.read_ahead_hit && !view.simple) {
         g.globalAlpha = 0.3 * later(i);
         g.fillStyle = hit;
         g.fill();
@@ -1616,6 +1690,10 @@ function paintLane(p, at) {
     L.sayEl.append(el("span", "k " + e.kind, e.kind), describe(p, e));
 }
 function renderAll(at) {
+  if (view.simple) {
+    renderSimple(at);
+    return;
+  }
   for (const p of view.pools) paintLane(p, at);
   renderChrome(at);
 }
@@ -2224,6 +2302,139 @@ try {
   /* off */
 }
 
+/* ---------- the simple view ---------- */
+/* One story, two pools: for people meeting the replay for the first time. The
+   story comes with a hosted page (site/build_site.py), whose checks hold every
+   sentence to the run. A link asks for it with view=simple and the story's own
+   two pools; any other link, and any page without a story, opens the full view. */
+const STORY = LABELS.story;
+const COUNT = ["none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const tellsStory = link =>
+  !!STORY && link.simple && link.open === STORY.open && link.with.join() === STORY.with;
+const listed = pages => {
+  const names = pages.map(p => `p${p}`);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+};
+/* the pages the query at this step asks for, each once, in order */
+const askedBy = at => {
+  const [a, b] = state.data.queries[state.events[at].query].accesses;
+  return [...new Set(state.events.slice(a, b).map(e => e.page))];
+};
+const FEW = 5; // a query this short has its pages named; a scan has them counted
+function buildSimple() {
+  $("sTitle").textContent = LABELS.title;
+  $("story").replaceChildren(
+    ...STORY.said.map(({text, link, href}) => {
+      const p = el("p", "", text);
+      if (link) {
+        const a = el("a", "", link);
+        a.href = href;
+        p.append(" ", a);
+      }
+      return p;
+    })
+  );
+  $("sPair").replaceChildren(
+    ...[STORY.open, STORY.with].map(p => {
+      const pool = el("section", "spool"),
+        tiles = el("div", "stiles");
+      pool.dataset.p = p;
+      tiles.style.gridTemplateColumns = `repeat(${state.frames}, minmax(0, 1fr))`;
+      pool.append(el("h2", "", nameOf(p)), tiles, el("p", "what"), el("p", "gone"));
+      return pool;
+    })
+  );
+  const tint = el("span");
+  tint.style.setProperty("--c", state.objectColor[STORY.table]);
+  tint.append(el("i"), "Tinted: a page from the report.");
+  $("sKey").append(tint);
+  $("sScrub").max = state.accesses - 1;
+  $("sAll").textContent = `Compare all ${COUNT[allPools().length] || allPools().length} methods`;
+}
+/* what a step did to a pool, for someone who doesn't know the words */
+function plainly(p, at) {
+  const e = state.byPolicy[p].events[at],
+    before = state.events.slice(0, at).some(x => x.page === e.page);
+  if (e.kind === "miss")
+    return ["Miss", ` on p${e.page}. It has to be read from disk${before ? " again" : ""}.`];
+  return ["Hit", ` on p${e.page}. ${e.read_ahead_hit ? "It was read ahead of time." : "It's still in memory."}`];
+}
+function renderSimple(at) {
+  const began = Math.max(at, 0),
+    q = state.data.queries[state.events[began].query],
+    asked = askedBy(began),
+    few = asked.length <= FEW,
+    now = STORY.said.findLastIndex(s => at + 1 >= s.step),
+    instead = STORY.now.findLast(s => at + 1 >= s.step);
+  [...$("story").children].forEach((p, i) => p.classList.toggle("on", i === Math.max(now, 0)));
+  $("sNeed").textContent =
+    instead?.text ??
+    `Now: ${q.title[0].toLowerCase()}${q.title.slice(1)}. ` +
+    `It needs ${few ? listed(asked) : `${asked.length} pages`}.`;
+  const heard = [];
+  for (const pool of $("sPair").children) {
+    const p = pool.dataset.p,
+      e = state.byPolicy[p].events[began],
+      live = at < 0 ? [] : e.frames.filter(f => f.page != null);
+    if (state.shape[p] === "lru") live.sort((a, b) => b.state.rank - a.state.rank);
+    const tiles = Array.from({length: state.frames}, (_, i) => {
+      const f = live[i];
+      if (!f) return el("span", "free");
+      const t = el("span", few && asked.includes(f.page) ? "need" : "", `p${f.page}`);
+      if (f.page === e.page) t.classList.add("need", e.kind);
+      if (state.pages[f.page].object === STORY.table) {
+        t.classList.add("tint");
+        t.style.setProperty("--c", colorOf(f.page));
+      }
+      t.title = `page ${f.page} · ${pageDesc(f.page)}`;
+      return t;
+    });
+    pool.querySelector(".stiles").replaceChildren(...tiles);
+    const what = pool.querySelector(".what"),
+      later = state.events.slice(at + 1, q.accesses[1]).map(x => x.page),
+      gone = few && at >= 0 ? asked.filter(x => later.includes(x) && !live.some(f => f.page === x)) : [];
+    what.replaceChildren();
+    if (at >= 0) {
+      const [word, rest] = plainly(p, at);
+      what.append(el("span", `k ${e.kind}`, word), rest);
+    }
+    pool.querySelector(".gone").textContent = gone.length ? `Still missing: ${listed(gone)}.` : "";
+    heard.push(`${nameOf(p)}: ${what.textContent} ${pool.querySelector(".gone").textContent}`);
+  }
+  const read = at < 0 ? "before the first read" : `read ${at + 1} of ${state.accesses}`;
+  $("sAt").textContent = `${nameOf(STORY.open)}, ${read}`;
+  $("sScrub").value = began;
+  $("sScrub").setAttribute("aria-valuetext", read);
+  $("sPrev").disabled = at <= 0;
+  $("sNext").disabled = at === state.accesses - 1;
+  $("sHere").hidden = at < 0;
+  $("sHere").style.left = `${(100 * (at + 0.5)) / state.accesses}%`;
+  drawStrip($("sCanvas"), 16);
+  sayPlay();
+  if (!view.playing) $("sSay").textContent = heard.join(" "); // not every step of a play
+}
+const sayPlay = () => {
+  $("sPlay").textContent = view.playing ? "Pause" : view.at === state.accesses - 1 ? "Play again" : "Play";
+};
+/* long enough to read: longer where the story moves on */
+const simplePause = () => (STORY.said.some(s => s.step === view.at + 1) ? 3200 : 1100);
+/* the full view at the same step, with every pool drawn */
+function openFull() {
+  stopPlaying();
+  view.simple = false;
+  view.drawn = new Set(allPools().filter(p => p !== view.focus));
+  $("simple").hidden = true;
+  $("app").hidden = false;
+  buildLanes();
+  buildMoments();
+  buildTimeline();
+  renderAll(view.at);
+  scrollTo(0, 0);
+  const open = `#step=${view.at + 1}&open=${view.focus}&with=${[...view.drawn].join()}`;
+  history.replaceState(history.state, "", location.pathname + location.search + open); // for reload
+  $("allBtn").focus({preventScroll: true});
+}
+
 /* ---------- how it works: a worked example, then how to read the page ---------- */
 /* The example is a tiny run the engine made when it wrote this page. */
 const EXAMPLE = (() => {
@@ -2344,6 +2555,11 @@ function jump(i) {
 }
 async function stepForward(manual = false) {
   if (view.at >= state.accesses - 1) return false;
+  if (view.simple) {
+    view.at++;
+    renderSimple(view.at);
+    return true;
+  }
   for (const p of view.pools) if (state.lanePos[p] !== view.at) paintLane(p, view.at);
   view.at++;
   const at = view.at,
@@ -2356,14 +2572,21 @@ async function stepForward(manual = false) {
 function stopPlaying() {
   view.playing = false;
   if (view.mode === "step") $("play").textContent = "Play";
+  if (view.simple) sayPlay();
 }
 async function play() {
+  const id = ++view.playId,
+    on = () => view.playing && id === view.playId;
   view.playing = true;
   $("play").textContent = "Pause";
-  if (view.at >= state.accesses - 1) jump(-1);
-  while (view.playing && (await stepForward()))
-    await sleep(state.moments.some(m => m.k === view.at) ? 1400 : 280);
-  stopPlaying();
+  if (view.simple) sayPlay();
+  if (view.at >= state.accesses - 1) {
+    jump(view.simple ? 0 : -1);
+    if (view.simple) await sleep(simplePause());
+  }
+  while (on() && (await stepForward()))
+    await sleep(view.simple ? simplePause() : state.moments.some(m => m.k === view.at) ? 1400 : 280);
+  if (id === view.playId) stopPlaying();
 }
 function stopRace() {
   view.raceId++;
@@ -2478,6 +2701,20 @@ $("next").addEventListener("click", () => {
   stopPlaying();
   stepForward(true);
 });
+$("sPlay").addEventListener("click", () => (view.playing ? stopPlaying() : play()));
+$("sPrev").addEventListener("click", () => {
+  stopPlaying();
+  jump(view.at - 1);
+});
+$("sNext").addEventListener("click", () => {
+  stopPlaying();
+  stepForward();
+});
+$("sScrub").addEventListener("input", () => {
+  stopPlaying();
+  jump(+$("sScrub").value);
+});
+$("sAll").addEventListener("click", openFull);
 $("scrub").addEventListener("input", () => {
   toStep();
   jump(+$("scrub").value);
@@ -2548,10 +2785,11 @@ const dragOn = (wrap, canvas) => {
     });
 };
 dragOn($("dockWrap"), $("dockCanvas"));
+dragOn($("sWrap"), $("sCanvas"));
 /* docked unless the full strip is wholly in view */
 new IntersectionObserver(
   ([entry]) => {
-    const show = !!state.data && entry.intersectionRatio < 1;
+    const show = !!state.data && !view.simple && entry.intersectionRatio < 1;
     if (show === !$("dock").hidden) return;
     $("dock").hidden = !show;
     if (show) drawStrip($("dockCanvas"), 14);
@@ -2579,17 +2817,18 @@ const SUN =
 const MOON =
   '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M13.5 10.2A6 6 0 0 1 5.8 2.5a6 6 0 1 0 7.7 7.7z" fill="currentColor"/></svg>';
 function showTheme() {
-  const dark = isDark(),
-    b = $("themeBtn");
-  b.innerHTML = dark ? SUN : MOON;
-  b.setAttribute("aria-label", dark ? "Switch to light" : "Switch to dark");
-  b.title = b.getAttribute("aria-label");
+  const dark = isDark();
+  for (const b of [$("themeBtn"), $("sTheme")]) {
+    b.innerHTML = dark ? SUN : MOON;
+    b.setAttribute("aria-label", dark ? "Switch to light" : "Switch to dark");
+    b.title = b.getAttribute("aria-label");
+  }
   if (state.data) {
     drawTimeline();
     drawMem(view.at);
   }
 }
-$("themeBtn").addEventListener("click", () => {
+function switchTheme() {
   const t = isDark() ? "light" : "dark";
   document.documentElement.dataset.theme = t;
   try {
@@ -2599,7 +2838,8 @@ $("themeBtn").addEventListener("click", () => {
     /* this visit only */
   }
   showTheme();
-});
+}
+for (const id of ["themeBtn", "sTheme"]) $(id).addEventListener("click", switchTheme);
 showTheme();
 /* the strip is drawn in the page's colours, which change with the theme */
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", showTheme);
@@ -2650,6 +2890,7 @@ window.bpsim = Object.freeze({
   racePos: policy => view.race?.pos[policy] ?? null,
   docked: () => !$("dock").hidden,
   bars: policy => state.bars[policy].length,
+  simple: () => view.simple,
   jump
 });
 </script>

@@ -20,7 +20,8 @@ SIZES = ((360, 600), (390, 740), (768, 600), (1000, 650))
 READY, CLOSE = "bufferpool:ready", "bufferpool:close"
 SITE_ORIGIN = "https://" + urlsplit(build_site.SITE_URL).netloc
 PATHS = ["", "grid/", *(f"{p.name}/" for p in build_site.PAGES)]
-REPLAY = build_site.STOPS[0].href  # with a #step=... of its own
+SIMPLE = build_site.STOPS[0].href  # with a #step=... of its own; my portfolio opens it too
+REPLAY = SIMPLE.removesuffix("&view=simple")
 
 OUTER = """<!doctype html><style>body{margin:0}iframe{display:block;border:0}</style>
 <script>window.heard = [];
@@ -89,6 +90,10 @@ class Framed:
 
     def open(self, address: str):
         """Show an address of the site in the frame; its messages start afresh."""
+        # left first: a new #... alone would not load the page again
+        self.page.evaluate("f.src = 'about:blank'")
+        self.page.wait_for_function("!f.contentDocument || f.contentDocument.URL === 'about:blank'")
+        self.page.wait_for_timeout(50)
         self.page.evaluate("heard.length = 0")
         self.page.evaluate("src => { f.src = src }", build_site.SITE_URL + address)
         return self.settled()
@@ -125,14 +130,14 @@ def check_messages(browser, site: Path) -> list[str]:
         for host in HOSTS:
             w = Framed(browser, site, host, blind=blind)
             what = f"framed by {host}{', which the browser hides' if blind else ''}"
-            for path in PATHS if host == HOSTS[0] else [REPLAY]:
+            for path in [SIMPLE, *PATHS] if host == HOSTS[0] else [SIMPLE]:
                 w.open(path)
                 if (got := w.heard()) != ready:
                     problems.append(f"{path or 'front page'} {what}: said {got}")
             if w.log:  # a message tried on the wrong host logs a warning
                 problems.append(f"{what}: {w.log[0]}")
             frame = w.open("")
-            frame.click(f'a[href="{REPLAY}"]')  # now the site itself is the referrer
+            frame.click(f'a[href="{SIMPLE}"]')  # now the site itself is the referrer
             w.settled()
             if (got := w.heard()) != ready * 2:
                 problems.append(f"{what}: after a link within the site, said {got}")
@@ -155,14 +160,15 @@ def check_escape(browser, site: Path) -> list[str]:
     w = Framed(browser, site, HOSTS[0])
 
     def escape(frame, want, when, focus=None):
-        frame.focus(focus) if focus else frame.click("h1")  # keys go to the frame in use
+        # keys go to the frame in use
+        frame.focus(focus) if focus else frame.click(".story:visible, h1:not(.sr):visible")
         w.heard()
         w.page.keyboard.press("Escape")
         w.page.wait_for_timeout(100)
         if (got := w.heard()) != want:
             problems.append(f"Escape {when}: said {got}, not {want}")
 
-    for path in PATHS:
+    for path in [SIMPLE, *PATHS]:
         escape(w.open(path), close, f"on {path or 'the front page'}")
     frame = w.open(REPLAY)
     frame.click("#howBtn")
@@ -223,7 +229,7 @@ def check_theme(browser, site: Path) -> list[str]:
         if got != want:
             problems.append(f"?theme= in a frame: {what}: {got}, not {want}")
 
-    step, at = REPLAY.split("#")[1], dict(p.split("=") for p in REPLAY.split("#")[1].split("&"))
+    step, at = SIMPLE.split("#")[1], dict(p.split("=") for p in REPLAY.split("#")[1].split("&"))
     here = [int(at["step"]), at["open"], at["with"]]
     replay = build_site.SITE_URL + REPLAY.split("#")[0]
 
@@ -234,17 +240,26 @@ def check_theme(browser, site: Path) -> list[str]:
         frame = w.open(path + "?theme=dark")
         need(f"{path} shows", frame.evaluate(SHOWN), "dark")
         need(f"{path} saved", frame.evaluate(SAVED), "light")
-    frame = w.open(REPLAY.replace("#", "?theme=dark#"))
-    need("a link with a step opens at", frame.evaluate(AT), here)
+    for link in (REPLAY, SIMPLE):
+        frame = w.open(link.replace("#", "?theme=dark#"))
+        need("a link with a step opens at", frame.evaluate(AT), here)
     frame = w.open("?theme=dark")
-    frame.click(f'a[href="{REPLAY}"]')
+    frame.click(f'a[href="{SIMPLE}"]')
     frame = w.settled()
     need("a link with a step goes to", frame.url, f"{replay}?theme=dark#{step}")
     need("and opens at", frame.evaluate(AT), here)
     need("in", frame.evaluate(SHOWN), "dark")
+    frame.click("#sTheme")  # the simple view's own button
+    need("after its button, shows", frame.evaluate(SHOWN), "light")
+    need("after its button, reloads as", frame.url, f"{replay}?theme=light#{step}")
+    frame.click("#sTheme")
+    need("which its button didn't save", frame.evaluate(SAVED), "light")
+    frame.click("#sAll")
+    full = frame.url.split("#")[1]
+    need("the full view reloads as", frame.url, f"{replay}?theme=dark#{full}")
     frame.click("#themeBtn")
     need("after the button, shows", frame.evaluate(SHOWN), "light")
-    need("after the button, reloads as", frame.url, f"{replay}?theme=light#{step}")
+    need("after the button, reloads as", frame.url, f"{replay}?theme=light#{full}")
     frame.evaluate("localStorage.setItem('bpsim.theme', 'dark')")
     frame.click("#home")
     frame = w.settled()
@@ -269,9 +284,10 @@ def check_theme(browser, site: Path) -> list[str]:
     for query in ("", "?theme=blue"):  # nothing usable asked for: as on its own
         frame = w.open(query)
         need(f"{query or 'without it'}, shows", frame.evaluate(SHOWN), "dark")
-        frame.click(f'a[href="{REPLAY}"]')
+        frame.click(f'a[href="{SIMPLE}"]')
         frame = w.settled()
         need(f"{query or 'without it'}, a link goes to", frame.url, f"{replay}#{step}")
+        frame.click("#sAll")
         frame.click("#themeBtn")
         need("without it, the button saves", frame.evaluate(SAVED), "light")
         frame.evaluate("localStorage.setItem('bpsim.theme', 'dark')")
@@ -287,10 +303,10 @@ def check_sizes(browser, site: Path) -> list[str]:
     problems = []
     for size in SIZES:
         w = Framed(browser, site, HOSTS[0], size)
-        for path in [REPLAY, *PATHS]:
+        for path in [REPLAY, SIMPLE, *PATHS]:
             frame = w.open(path)
             found = frame.evaluate(CUT_OFF)
-            if frame.query_selector("#howBtn"):
+            if frame.query_selector("#howBtn") and frame.is_visible("#howBtn"):
                 frame.click("#howBtn")
                 for _ in range(frame.evaluate("EXAMPLE.runs[0].events.length")):
                     found += frame.evaluate(CUT_OFF)

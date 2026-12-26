@@ -66,6 +66,54 @@ FRONT_ABOUT = (
 GRID_ABOUT = "How much each policy saves over LRU as full-table reports run more or less often."
 
 
+# The simple view's words, for a link with view=simple and these two pools. Each
+# line holds from its step on; check_site.py holds every claim to the run.
+STORY = {
+    "open": "lru",
+    "with": "pg",
+    "step": 32,  # where it opens
+    "table": "orders",  # what the report reads: its pages are tinted
+    # in place of "Now: ...", where the last lookup would seem to contradict the story
+    "now": [
+        {
+            "step": 43,
+            "text": "Now: look up user 42 again. This time its pages are in memory for both.",
+        },
+        {
+            "step": 45,
+            "text": "End of the run. This time, user 42's pages were in memory for both.",
+        },
+    ],
+    "said": [
+        {
+            "step": 1,
+            "text": "LRU and PostgreSQL-style get the same requests, one page at a time.",
+        },
+        {
+            "step": 15,
+            "text": "A report is reading the whole orders table. Both pools have to make room "
+            "for its pages.",
+        },
+        {
+            "step": 32,
+            "text": "A report just read the whole orders table. LRU threw out three pages the "
+            "next lookup needs. PostgreSQL-style kept them.",
+        },
+        {
+            "step": 35,
+            "text": "That one lookup cost LRU three trips to disk. PostgreSQL-style needed none.",
+        },
+        {
+            "step": 45,
+            "text": "That one lookup cost LRU three trips to disk. PostgreSQL-style needed none. "
+            "Over this short run it's close, 25 hits to 24.",
+            "link": "The gap grows when reports keep running.",
+            "href": "../reports/",
+        },
+    ],
+}
+
+
 @dataclass(frozen=True)
 class Page:
     name: str  # folder on the site
@@ -73,6 +121,7 @@ class Page:
     trace: str  # committed trace, relative to traces/
     label: str  # its title on the site
     about: str  # one line in the front page's list
+    story: dict | None = None  # its simple view
 
 
 PAGES = [
@@ -82,6 +131,7 @@ PAGES = [
         "shop.trace.json",
         "Online store, one session",
         "Nine queries, every policy, step by step",
+        STORY,
     ),
     Page(
         "checkout",
@@ -133,6 +183,7 @@ class Stop:
     go: str
     href: str  # relative to the site
     shot: str  # element of the page to picture
+    width: int = 900  # of the window it's pictured in: narrow, so the element fills it
 
 
 STOPS = [
@@ -142,8 +193,9 @@ STOPS = [
         "The report reads every order and pushes LRU's busy pages out, so the next lookup "
         "misses all three pages it needs. PostgreSQL-style's scan ring keeps them.",
         "Open the replay",
-        "shop/#step=32&open=lru&with=pg",
-        "#pools",
+        "shop/#step=32&open=lru&with=pg&view=simple",
+        "#sPair",
+        width=440,  # its pools one above the other, so their words can be read
     ),
     Stop(
         "How much memory?",
@@ -539,15 +591,14 @@ def take_previews(site: Path) -> dict[int, tuple[int, int]]:
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             for theme in THEMES:
-                # A narrow window so the element fills its picture; 2x so it stays sharp.
                 ctx = browser.new_context(
-                    viewport={"width": 900, "height": 900},
-                    device_scale_factor=2,
+                    device_scale_factor=2,  # so it stays sharp
                     color_scheme=theme,
                     reduced_motion="reduce",
                 )
                 for i, stop in enumerate(STOPS, 1):
                     page = ctx.new_page()
+                    page.set_viewport_size({"width": stop.width, "height": 900})
                     page.goto(base + stop.href, wait_until="networkidle")
                     page.evaluate("document.fonts.ready")
                     page.wait_for_timeout(300)
@@ -577,6 +628,8 @@ def build(out: Path = OUT) -> list[Path]:
         for page in PAGES:
             (out / page.name).mkdir()
             labels = {"title": page.label, "hosted": True}
+            if page.story:
+                labels["story"] = page.story
             share = Share(f"{page.name}/", f"{page.label} · Bufferpool Replay", page.about)
             served = harden(render(sim, page, Path(tmp)), "../", share, labels)
             (out / page.name / "index.html").write_text(served, encoding="utf-8")
