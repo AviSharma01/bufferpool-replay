@@ -323,6 +323,76 @@ def check_how(page: Page) -> list[str]:
     return problems
 
 
+def check_score(page: Page) -> list[str]:
+    """The score list: its heading at each step, and in a race every pool's own
+    hits, live and at the end, equal to the run's; pools not in it show none."""
+    problems = []
+    total = page.evaluate("bpsim.accesses()")
+    heading = "['scoreHead', 'scoreAt'].map(i => document.getElementById(i).textContent)"
+
+    def expect(when: str, want: list[str]) -> None:
+        if (got := page.evaluate(heading)) != want:
+            problems.append(f"{when}, the score list is headed {got}, expected {want}")
+
+    def hits(p: str) -> str:
+        return page.inner_text(f'#slist [data-p="{p}"] .h')
+
+    for at in (-1, 0, total // 2, total - 2, total - 1):
+        page.evaluate("i => bpsim.jump(i)", at)
+        head = "Final hits" if at == total - 1 else "Hits so far"
+        expect(f"at step {at + 1}", [head, f"{at + 1} of {total}"])
+    a = page.eval_on_selector("#slist .srow:not(.on)", "r => r.dataset.p")
+    page.click(f'#slist [data-p="{a}"] .sdraw')
+    page.click("#mRace")
+    each = f"{total} requests each"
+    expect("before a race", ["Hits so far", each])
+    page.select_option("#speed", index=2)
+    page.click("#play")
+    pools = page.evaluate("bpsim.pools()")
+    try:  # a count on the way: not blank, zero or the final one
+        page.wait_for_function(
+            """p => { const h = +document.querySelector(`#slist [data-p="${p}"] .h`).textContent;
+            return bpsim.playing() && h > 0 && h < bpsim.running(p).h[bpsim.accesses() - 1]; }""",
+            arg=pools[0],
+            timeout=10_000,
+        )
+    except PlaywrightTimeout:
+        problems.append(f"{pools[0]}'s hits don't count up during a race")
+    expect("during a race", ["Hits so far", each])
+    page.wait_for_function("() => !bpsim.playing()", timeout=120_000)
+    expect("after a race", ["Final hits", each])
+    for row in page.eval_on_selector_all("#slist .srow", "rs => rs.map(r => r.dataset.p)"):
+        want = ""
+        if row in pools:
+            want = str(page.evaluate("p => bpsim.running(p).h[bpsim.accesses() - 1]", row))
+        if hits(row) != want:
+            problems.append(f"after a race {row} shows {hits(row)!r} hits, expected {want!r}")
+    page.click("#sHdd")  # that race was run on the other drive
+    if hits(pools[0]) != "0" or page.query_selector_all("#slist .place.on"):
+        problems.append("changing the drive left the last race's scores or places up")
+    page.click("#sSsd")
+    page.click(f'#slist [data-p="{a}"] .sdraw')  # down to one pool: the race ends
+    expect("back to one pool", ["Hits so far", f"0 of {total}"])
+    return problems
+
+
+def check_scrub_focus(page: Page) -> list[str]:
+    """The timeline's slider is out of sight, so the timeline has to show its
+    focus: the full one and the docked one, and neither without it."""
+    ring = """() => ['tlCanvas', 'dockCanvas'].map(i => {
+        const s = getComputedStyle(document.getElementById(i));
+        return s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth); })"""
+    problems = []
+    if any(page.evaluate(ring)):
+        problems.append("the timeline is outlined without focus")
+    page.focus("#scrub")
+    page.keyboard.press("ArrowRight")
+    if (got := page.evaluate(ring)) != [2, 2]:
+        problems.append(f"with its slider focused, the timelines' outlines are {got}px")
+    page.evaluate("document.activeElement.blur()")
+    return problems
+
+
 def check_drawn(page: Page) -> list[str]:
     """Drawing pools beside the open one, and racing just those."""
     problems = []
@@ -1122,6 +1192,8 @@ def main() -> int:
                     found += check_how(page)
                     found += check_theme(page, scheme)
                     found += check_dock_words(page)
+                    found += check_score(page)
+                    found += check_scrub_focus(page)
                 if width == 1280 and i == 0:
                     found += check_mem(page, run)
                     found += check_sound(page)

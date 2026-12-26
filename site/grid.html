@@ -64,6 +64,7 @@ td{padding:0}
 .cell{display:block;width:100%;height:64px;font:400 24px/1 var(--f-display);font-variant-numeric:lining-nums tabular-nums;
   color:var(--ink);background:none;border:1px solid var(--line);border-radius:4px;cursor:pointer}
 .cell.home{outline:1.5px solid var(--ink);outline-offset:-1.5px}
+.cell.home:focus-visible{outline:2px solid var(--accent);outline-offset:2px} /* over its own outline */
 .cell[aria-pressed="true"]{box-shadow:inset 0 -3px 0 var(--ink)}
 .s1{background:color-mix(in srgb,var(--accent) 8%,var(--bg))}
 .s2{background:color-mix(in srgb,var(--accent) 16%,var(--bg))}

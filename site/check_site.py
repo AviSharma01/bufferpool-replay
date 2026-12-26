@@ -18,7 +18,7 @@ fonts loaded and no text in another weight; its content drawn under its hosted
 name; no sideways scrolling at phone width. Stop 1's link opens the replay at the step and on the
 pools it names. On the grid, every policy and memory shows its own numbers,
 shade and sentence, every number readable on its shade (3:1, large text), and
-picking a cell says what it holds.
+picking a cell says what it holds; every cell shows the keyboard's focus.
 The simple view (check_story.py): its story and every step of it against the run.
 In a frame, as on my portfolio (check_frame.py): who hears its messages, Escape,
 links, ?theme= and four sizes; and none of it when a page is on its own.
@@ -328,6 +328,20 @@ def contrast(a: str, b: str) -> float:
     return (hi + 0.05) / (lo + 0.05)
 
 
+def check_cell_focus(page, name: str) -> list[str]:
+    """Every cell reached by keyboard shows the focus ring, the outlined one too."""
+    ring = """b => { b.focus(); const s = getComputedStyle(b), probe = document.createElement('i');
+      probe.style.color = 'var(--accent)'; document.body.append(probe);
+      const accent = getComputedStyle(probe).color; probe.remove();
+      return s.outlineStyle === 'solid' && s.outlineWidth === '2px' &&
+        s.outlineColor === accent; }"""
+    page.keyboard.press("Tab")  # the page is now being used by keyboard
+    cells = page.query_selector_all(".cell")
+    return [
+        f"{name}: cell {c.inner_text()} shows no focus ring" for c in cells if not c.evaluate(ring)
+    ]
+
+
 def check_grid_views(page, name: str) -> list[str]:
     """Every policy and memory: the numbers, shades and sentence findings.py
     wrote, each number readable on its shade; then a picked cell's line."""
@@ -395,6 +409,7 @@ def visit(page, url: str, kind: str, name: str, label: str | None) -> list[str]:
         problems.append(f"{name}: text in a weight that isn't hosted: {', '.join(other)}")
     if kind == "grid":
         problems += check_grid_views(page, name)
+        problems += check_cell_focus(page, name)
     return problems + [f"{name}: blocked {b}" for b in page.evaluate("window.__blocked")]
 
 

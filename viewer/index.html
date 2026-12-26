@@ -216,6 +216,8 @@ html:has(#dock:not([hidden])){scroll-padding-bottom:92px}
 
 /* timeline: one cell per page request, for the open pool */
 .tlwrap{position:relative;touch-action:pan-y;cursor:ew-resize;user-select:none}
+/* the slider itself is out of sight, so the timeline shows its focus, docked or not */
+#scrub:focus-visible+.tlwrap canvas,body:has(#scrub:focus-visible) .dock canvas{outline:2px solid var(--accent);outline-offset:4px;border-radius:2px}
 .tlmarks{position:relative;height:20px}
 .tlmarks .mk{all:unset;cursor:pointer;position:absolute;bottom:4px;display:flex;align-items:center;gap:5px;transform:translateX(-5px);font-size:11px;color:var(--accent);white-space:nowrap}
 .tlmarks .mk i{width:8px;height:8px;border-radius:2px;transform:rotate(45deg);background:var(--accent);flex:none}
@@ -460,7 +462,7 @@ body.dragging #drop,body.dragging .app{outline:2px dashed var(--muted);outline-o
 
   <div class="grid">
     <aside class="panel" id="score" aria-label="Every pool's score so far">
-      <div class="phead"><span id="scoreHead"></span></div>
+      <div class="phead"><span id="scoreHead"></span><span class="r" id="scoreAt"></span></div>
       <div class="slist" id="slist"></div>
       <p class="snote" id="snote"></p>
     </aside>
@@ -482,6 +484,7 @@ body.dragging #drop,body.dragging .app{outline:2px dashed var(--muted);outline-o
 
     <section class="panel" id="tl" aria-label="Timeline: one cell per page request">
       <div class="phead"><span>Every page request</span><span class="note" id="tlNote" aria-live="polite"></span><span class="r" id="pos"></span></div>
+      <label class="sr" for="scrub">Page request</label><input class="sr" type="range" id="scrub" min="-1" value="-1">
       <div class="tlwrap" id="tlWrap">
         <div class="tlmarks" id="tlMarks"></div>
         <canvas id="tlCanvas" aria-hidden="true"></canvas>
@@ -489,7 +492,6 @@ body.dragging #drop,body.dragging .app{outline:2px dashed var(--muted);outline-o
         <div class="tlnames" id="tlNames"></div>
       </div>
       <div class="keyrow"><div class="key" id="key"></div></div>
-      <label class="sr" for="scrub">Page request</label><input class="sr" type="range" id="scrub" min="-1" value="-1">
     </section>
 
     <details class="panel" id="mem">
@@ -878,6 +880,8 @@ function setStorage(kind, redraw = true) {
   $("sSsd").setAttribute("aria-pressed", kind === "ssd");
   $("sHdd").setAttribute("aria-pressed", kind === "hdd");
   if (redraw) {
+    view.race = null; // a finished race was run on the other drive
+    clearPlaces();
     buildHelp();
     buildMoments();
     buildTimeline();
@@ -1028,41 +1032,50 @@ function buildScore() {
     list.append(line);
     state.rows[p] = line;
   }
-  $("scoreHead").textContent = `Hits of ${state.accesses}`;
   $("snote").textContent = "Click a pool to open it. The dot draws it beside the open one.";
 }
-function paintScore(at) {
-  for (const p of allPools()) {
-    const b = state.rows[p],
-      t = totals(p, at),
-      left = at === state.accesses - 1 ? state.byPolicy[p].summary.dirty_at_end : 0;
-    const open = p === view.focus,
-      draw = b.querySelector(".sdraw");
-    b.classList.toggle("on", open);
-    b.querySelector(".sopen").setAttribute("aria-pressed", open);
-    draw.setAttribute("aria-pressed", open || view.drawn.has(p));
-    draw.setAttribute("aria-disabled", open);
-    draw.setAttribute("aria-label", open ? `${nameOf(p)} is open` : `Draw ${nameOf(p)} beside the open pool`);
-    draw.title = open
-      ? "Open"
-      : view.drawn.has(p)
-        ? "Drawn beside the open pool"
-        : "Draw beside the open pool";
-    b.querySelector(".h").textContent = at < 0 ? "–" : t.hits;
-    b.querySelector(".d").textContent =
-      at < 0 ? howOf(p) : `${fmtMs(t.cost)} · ${t.req} request${t.req === 1 ? "" : "s"}`;
-    b.querySelector(".sopen").title =
-      at < 0
-        ? ""
-        : [
-            `${t.hits} hits of ${at + 1}, ${t.early} of them on pages read ahead; ${t.req} disk request${t.req === 1 ? "" : "s"} waited on`,
-            left
-              ? `${left} modified page${left > 1 ? "s" : ""} still in memory at the end; a checkpoint would write ${left > 1 ? "them" : "it"} (not counted)`
-              : ""
-          ]
-            .filter(Boolean)
-            .join(". ");
-  }
+/* how far a pool has got: in a race, each is at a step of its own */
+const stepOf = p => (view.mode === "race" ? (view.race?.pos[p] ?? -1) : view.at);
+function paintScore() {
+  for (const p of allPools()) paintRow(p);
+  const racing = view.mode === "race",
+    last = state.accesses - 1,
+    over = racing ? view.pools.every(p => view.race?.done.has(p)) : view.at === last;
+  $("scoreHead").textContent = over ? "Final hits" : "Hits so far";
+  $("scoreAt").textContent = racing ? `${state.accesses} requests each` : `${view.at + 1} of ${state.accesses}`;
+}
+function paintRow(p) {
+  const at = stepOf(p),
+    b = state.rows[p],
+    t = totals(p, at),
+    left = at === state.accesses - 1 ? state.byPolicy[p].summary.dirty_at_end : 0;
+  const open = p === view.focus,
+    draw = b.querySelector(".sdraw");
+  b.classList.toggle("on", open);
+  b.querySelector(".sopen").setAttribute("aria-pressed", open);
+  draw.setAttribute("aria-pressed", open || view.drawn.has(p));
+  draw.setAttribute("aria-disabled", open);
+  draw.setAttribute("aria-label", open ? `${nameOf(p)} is open` : `Draw ${nameOf(p)} beside the open pool`);
+  draw.title = open
+    ? "Open"
+    : view.drawn.has(p)
+      ? "Drawn beside the open pool"
+      : "Draw beside the open pool";
+  const out = view.mode === "race" && !view.pools.includes(p);
+  b.querySelector(".h").textContent = out ? "" : at < 0 ? 0 : t.hits;
+  b.querySelector(".d").textContent =
+    out ? "not in this race" : at < 0 ? howOf(p) : `${fmtMs(t.cost)} · ${t.req} request${t.req === 1 ? "" : "s"}`;
+  b.querySelector(".sopen").title =
+    at < 0
+      ? ""
+      : [
+          `${t.hits} hits of ${at + 1}, ${t.early} of them on pages read ahead; ${t.req} disk request${t.req === 1 ? "" : "s"} waited on`,
+          left
+            ? `${left} modified page${left > 1 ? "s" : ""} still in memory at the end; a checkpoint would write ${left > 1 ? "them" : "it"} (not counted)`
+            : ""
+        ]
+          .filter(Boolean)
+          .join(". ");
 }
 
 /* the pools drawn: the open one, or all of them */
@@ -1751,7 +1764,7 @@ function renderDisk(at) {
 }
 function renderChrome(at) {
   renderDisk(at);
-  paintScore(view.mode === "race" ? -1 : at);
+  paintScore();
   $("scrub").value = at;
   const q = at >= 0 ? state.events[at].query : -1,
     query = state.data.queries[Math.max(0, q)];
@@ -2538,6 +2551,7 @@ function setMode(m) {
   stopRace();
   stopPlaying();
   view.mode = m;
+  view.race = null;
   if (m === "race") view.at = -1;
   setModeUI();
   clearPlaces();
@@ -2622,6 +2636,7 @@ async function runRacer(p, from, t) {
     R.pos[p] = i;
     await animateStep(p, i, id);
     if (id !== view.raceId || !R.running.has(p)) return;
+    paintRow(p);
     const pace = paceOf(p, i);
     await sleep(pace);
     R.t[p] += pace;
@@ -2631,6 +2646,7 @@ async function runRacer(p, from, t) {
   R.done.add(p);
   if (R.done.size === 1) sound("win");
   placeRacers();
+  paintScore();
   if (!R.running.size) {
     view.playing = false;
     $("play").textContent = "Race again";
@@ -2666,6 +2682,7 @@ function joinRace(p) {
     paintLane(p, R.pos[p]);
     R.done.add(p);
     placeRacers();
+    paintScore();
     return;
   }
   paintLane(p, i - 1);
@@ -2678,6 +2695,7 @@ function leaveRace(p) {
   R.done.delete(p);
   delete R.pos[p];
   placeRacers();
+  paintScore();
 }
 $("play").addEventListener("click", () =>
   view.mode === "race" ? (view.playing ? stopRace() : race()) : view.playing ? stopPlaying() : play()
