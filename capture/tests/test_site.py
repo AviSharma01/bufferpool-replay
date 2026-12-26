@@ -17,6 +17,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "site"))
 import build_site  # noqa: E402
+import check_frame  # noqa: E402
 import check_site  # noqa: E402
 
 HEAD = '<html><head>\n<meta charset="utf-8">\n' + build_site.GOOGLE_FONTS
@@ -119,7 +120,8 @@ def test_the_policy_allows_exactly_the_pages_own_code() -> None:
     out = build_site.harden(PAGE, "../", SHARE)
     policy = check_site.META.search(out)["policy"]
     style = build_site.STYLE.search(out)["body"]  # with the font rules added
-    assert f"script-src {sha('console.log(1)')};" in policy
+    frame = sha("\n" + build_site.FRAME.read_text())  # for when the page is in a frame
+    assert f"script-src {frame} {sha('console.log(1)')};" in policy
     assert f"style-src {sha(style)};" in policy
     assert sha('{"a": 1}') not in policy, "data blocks don't run, so they get no hash"
     assert "unsafe-inline" not in policy and "unsafe-eval" not in policy
@@ -211,6 +213,17 @@ def test_a_grid_line_says_more_reads_for_a_loss_and_links_the_home_cell() -> Non
     assert home.endswith(
         '<a href="../reports/">This is the reports workload: see its memory curve</a>'
     )
+
+
+def test_only_the_portfolio_hears_from_a_framed_page() -> None:
+    script = build_site.FRAME.read_text()
+    hosts = re.search(r"const HOSTS = \[(.*?)\]", script, re.S)[1]
+    assert tuple(re.findall(r'"([^"]+)"', hosts)) == check_frame.HOSTS
+    assert script.count("postMessage(") == 1 and 'postMessage({type}, "*")' not in script
+    lookalike = build_site.harden(PAGE, "../", SHARE).replace(
+        "<body>", '<body><a href="https://avisharma.dev.example/">x</a>'
+    )
+    assert "outside address" in check_site.check_page("p", lookalike)[0]
 
 
 def test_the_names_block_is_data_not_code() -> None:

@@ -226,7 +226,8 @@ window.bpgrid = {view, sentence, draw};
     const t = dark() ? "light" : "dark";
     root.dataset.theme = t;
     try {
-      localStorage.setItem("bpsim.theme", t);
+      // not when a page framing this one asked for a theme (site/frame.js)
+      if (!("themeAsked" in root.dataset)) localStorage.setItem("bpsim.theme", t);
     } catch {
       /* this visit only */
     }

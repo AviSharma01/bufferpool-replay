@@ -19,6 +19,8 @@ name; no sideways scrolling at phone width. Stop 1's link opens the replay at th
 pools it names. On the grid, every policy and memory shows its own numbers,
 shade and sentence, every number readable on its shade (3:1, large text), and
 picking a cell says what it holds.
+In a frame, as on my portfolio (check_frame.py): who hears its messages, Escape,
+links, ?theme= and four sizes; and none of it when a page is on its own.
 
 Exits 1 with every problem listed.
 """
@@ -37,6 +39,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "verify")]
 import findings  # noqa: E402
 
 import build_site  # noqa: E402
+import check_frame  # noqa: E402
 
 PAGE_LIMIT = 1_500_000  # bytes; the viewer pages are ~0.5 MB
 PICTURE_LIMIT = 300_000
@@ -44,7 +47,6 @@ SITE_LIMIT = 5_000_000
 ALLOWED_URLS = (
     build_site.REPO_URL,
     build_site.SITE_URL,
-    "https://www.avisharma.dev",
     "http://www.w3.org/2000/svg",
 )
 # A path on the machine that built the site: never in what it serves.
@@ -104,7 +106,7 @@ def check_page(name: str, page: str) -> list[str]:
     if "fonts.googleapis" in page or "fonts.gstatic" in page:
         problems.append(f"{name}: still loads Google Fonts")
     for url in sorted(set(URL.findall(page))):
-        if not url.startswith(ALLOWED_URLS):
+        if not url.startswith(ALLOWED_URLS) and url not in check_frame.HOSTS:
             problems.append(f"{name}: outside address {url}")
     return problems
 
@@ -466,6 +468,7 @@ def check_browser(site: Path) -> list[str]:
             problems += [f"{path or 'index.html'} (phone): {e}" for e in errors]
             ctx.close()
         problems += check_theme_button(browser, base)
+        problems += check_frame.check(browser, site)
         stop = build_site.STOPS[0]
         errors = []
         ctx, page = open_page(browser, "light", {"width": 1280, "height": 900}, errors, base)

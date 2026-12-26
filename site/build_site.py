@@ -10,6 +10,8 @@ Per page:
   professional title and wording; the CLI's pages carry none;
 - the Google Fonts links are replaced by the font files in site/fonts/, so a
   visitor's browser asks no other site for anything;
+- a short script (site/frame.js) fits it into my portfolio's frame, and does
+  nothing when the page is on its own;
 - a Content-Security-Policy lets only the page's own scripts and styles run
   (by their SHA-256), fonts and images come only from the site, and nothing
   else is fetched, framed or submitted.
@@ -52,6 +54,7 @@ FRONT = HERE / "index.html"
 NUMBERS = HERE / "headline.json"
 GRID = HERE / "grid.html"
 GRID_NUMBERS = HERE / "grid.json"
+FRAME = HERE / "frame.js"  # what every page does when it is inside a frame
 REPO_URL = "https://github.com/AviSharma01/bufferpool-replay"
 SITE_URL = "https://avisharma01.github.io/bufferpool-replay/"  # where Pages serves _site/
 CARD = HERE / "card.html"  # the picture a shared link shows, made at build time
@@ -259,13 +262,14 @@ def head_tags(share: Share, prefix: str, page: str) -> str:
 
 
 def lock(page: str, prefix: str, share: Share) -> str:
-    """Host the fonts, add the icons and share tags, then the policy. The policy
-    is computed last, from the page as served, so every hash matches."""
+    """Host the fonts, add the icons, share tags and frame script, then the
+    policy, computed last from the page as served, so every hash matches."""
     if page.count(CHARSET) != 1:
         raise ValueError("the page's head changed: update CHARSET in build_site.py")
     if page.count("</head>") != 1:
         raise ValueError("the page needs exactly one </head>")
-    page = page.replace("</head>", head_tags(share, prefix, page) + "</head>", 1)
+    frame = f"<script>\n{FRAME.read_text(encoding='utf-8')}</script>\n"
+    page = page.replace("</head>", head_tags(share, prefix, page) + frame + "</head>", 1)
     page = page.replace("<style>", "<style>\n" + font_css(prefix), 1)
     meta = f'<meta http-equiv="Content-Security-Policy" content="{policy(page)}">\n'
     return page.replace(CHARSET, CHARSET + meta, 1)
