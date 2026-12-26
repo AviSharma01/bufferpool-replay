@@ -311,7 +311,12 @@ function share(frames) {
    gets LRU that low. */
 function lruNeed(l, i) {
   const frames = l.points[i].lru_frames;
-  return frames == null ? null : `${times(frames / state.sweep.sizes[i])}×`;
+  if (frames == null) return null;
+  const ratio = frames / state.sweep.sizes[i],
+    by = times(ratio);
+  if (by !== "1") return `${by}× the memory`;
+  const more = Math.round(100 * (ratio - 1)); // "1×" would read as no difference
+  return more ? `${more}% more memory` : "barely more memory";
 }
 /* A ratio of sizes, to two figures: 1.5, 2, 2.7, 12. */
 const times = x => num(Number(x.toPrecision(2)));
@@ -453,7 +458,7 @@ function showReadout() {
   if (lru && best !== lru && vsLru(best.v, lru.v) > 0) {
     const need = lruNeed(best.l, state.at);
     const say = need
-      ? `LRU needs ${need} the memory to match ${best.l.name}`
+      ? `LRU needs ${need} to match ${best.l.name}`
       : `LRU doesn't match ${best.l.name} at any pool size`;
     ro.append(el("div", "foot need", say));
   }
@@ -479,7 +484,7 @@ function answer() {
     const pct = vsLru(best.v, lru.v);
     if (pct === 0) return `${cap(where)}, ${name} and LRU read about as many pages from disk.`;
     const need = lruNeed(best.l, i);
-    const then = need ? `LRU needs ${need} the memory to do as well.` : "LRU doesn't get there at any pool size.";
+    const then = need ? `LRU needs ${need} to do as well.` : "LRU doesn't get there at any pool size.";
     return `${cap(where)}, ${name} reads ${pct}% fewer pages from disk than LRU. ${then}`;
   }
   const drive = state.storage === "ssd" ? "On an SSD" : "On a hard drive";
@@ -488,7 +493,9 @@ function answer() {
   if (best === lru) return `${drive} ${where}, no policy here is faster than LRU.`;
   const pct = vsLru(best.v, lru.v);
   if (pct === 0) return `${drive} ${where}, ${name} and LRU take about the same time.`;
-  return `${drive} ${where}, ${name} queries take ${pct}% less time than LRU's (${ms(best.v)} vs ${ms(lru.v)}).`;
+  const [a, b] = [ms(best.v), ms(lru.v)];
+  const both = a === b ? "" : ` (${a} vs ${b})`; // rounded alike, they'd contradict the saving
+  return `${drive} ${where}, ${name} queries take ${pct}% less time than LRU's${both}.`;
 }
 const cap = t => t[0].toUpperCase() + t.slice(1);
 

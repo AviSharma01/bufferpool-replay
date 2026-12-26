@@ -140,7 +140,7 @@ STOPS = [
         "Watch one query",
         "What does a full-table report do to the cache?",
         "The report reads every order and pushes LRU's busy pages out, so the next lookup "
-        "misses three pages it had hit again and again. PostgreSQL-style's scan ring keeps them.",
+        "misses all three pages it needs. PostgreSQL-style's scan ring keeps them.",
         "Open the replay",
         "shop/#step=32&open=lru&with=pg",
         "#pools",

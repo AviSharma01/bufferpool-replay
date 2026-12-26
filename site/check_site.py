@@ -376,9 +376,14 @@ def visit(page, url: str, kind: str, name: str, label: str | None) -> list[str]:
         home,
     ):
         problems.append(f"{name}: no '← Bufferpool Replay' link to the front page")
+    said = [page.inner_text("#answer")] if kind == "sweep" else []
     for selector in CONTROLS.get(kind, []):
         page.click(selector)
         page.wait_for_timeout(150)
+        said += [page.inner_text("#answer")] if kind == "sweep" else []
+    for line in said:  # a saving beside two numbers that rounding made the same
+        if re.search(r"(?<![\d.])1× the memory|\(([\d.]+ ms) vs \1\)", line):
+            problems.append(f"{name}: contradicts itself: {line}")
     if other := page.evaluate(OTHER_WEIGHTS):
         problems.append(f"{name}: text in a weight that isn't hosted: {', '.join(other)}")
     if kind == "grid":

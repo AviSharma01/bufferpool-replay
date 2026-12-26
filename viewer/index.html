@@ -493,7 +493,7 @@ const INFO = {
   clock: {name: "Clock", how: "second chance", textbook: true},
   pg: {name: "PostgreSQL-style", how: "usage counts + scan ring"},
   innodb: {name: "InnoDB-style", how: "midpoint insertion"},
-  opt: {name: "Optimal", how: "fewest misses, not always fastest"},
+  opt: {name: "Optimal", how: "fewest misses without read-ahead"},
   sieve: {name: "SIEVE", how: "visited bits, pages never move"},
   s3fifo: {name: "S3-FIFO", how: "small, main and ghost queues"},
   arc: {name: "ARC", how: "adapts between recent and frequent"}
@@ -903,7 +903,7 @@ function buildHelp() {
   fold(
     "Highlights, race, sound and memory over time",
     "Highlights: the diamonds mark steps worth a look in the pools on screen: an eviction paid back, a page written back, read-ahead paying off, a scan, and, with two or more pools drawn, where they disagree. Drawing or removing a pool changes them: new ones glow briefly, and the timeline says how many came or went.",
-    "Race: with two or more pools drawn, Race replays them, each at the pace of its own time, on a squashed scale so hits stay visible next to slow reads. Optimal has the fewest misses, but not always the least time: it ignores what a miss costs. Pools can be drawn or removed while it runs; one drawn mid-race starts where its own pace would have it by then.",
+    "Race: with two or more pools drawn, Race replays them, each at the pace of its own time, on a squashed scale so hits stay visible next to slow reads. Without read-ahead, Optimal has the fewest misses. It still isn't always the fastest, because it ignores what a miss costs. Pools can be drawn or removed while it runs; one drawn mid-race starts where its own pace would have it by then.",
     "Sound: off until you switch it on at the top. Then a soft pop confirms each change to the pools on screen, rising as a pool arrives and falling as one leaves (at most one every 2 seconds), and a short tune plays when a race is won.",
     "Memory over time: folded under the timeline. For each pool drawn, one lane per frame and one bar per page that stayed there, with dots for its hits. Point at a bar to name the page."
   );
@@ -925,7 +925,7 @@ function buildHelp() {
       ". Every pool sees SQLite's reads; another database would read different pages for the same query.",
     "Times come from one datasheet per drive (a Samsung 990 Pro SSD, a 7,200 rpm enterprise hard drive); the operating system's file cache and overlapping I/O with work are left out. Requests are timed one after another; a real SSD serves several at once, so its gain from fewer, larger requests is if anything larger than shown. The layout is SQLite's: tables share one file page by page." +
       (state.readsAhead
-        ? " Read-ahead here is a simple rule (two pages of a table in a row; scans for PostgreSQL-style); real InnoDB reads a whole 64-page extent once 56 of its pages were read in order, and would not read ahead tables this small at all."
+        ? " Read-ahead here is a simple rule (two pages of a table in a row; scans for PostgreSQL-style). Once 56 of the 64 pages in an extent have been read in order, real InnoDB fetches the whole next extent, so it would not read ahead tables this small at all."
         : ""),
     sources
   );
@@ -1581,7 +1581,7 @@ function drawFocus(p, e, at, touched) {
       const rg = el("span");
       rg.style.cssText =
         "width:14px;height:14px;border-radius:4px;box-shadow:inset 0 0 0 1.5px var(--accent)";
-      if (settingsOf(p).ring !== "off") key(rg, "Scan ring: the only frames a big scan may recycle.");
+      if (settingsOf(p).ring !== "off") key(rg, "Scan ring: the frames a big scan keeps reusing.");
     } else key(el("span", "bit", "●"), "Reference bit: set on every use, buys one more lap.");
     const s = el("div", "shape");
     s.append(ring, keys);

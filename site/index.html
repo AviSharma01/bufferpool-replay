@@ -106,7 +106,7 @@ footer{border-top:1px solid var(--line);padding-top:14px;font-size:14px;color:va
   <li><b>{{scan_memory}}</b><span>the memory LRU needs to read as little</span></li>
   <li><b>{{sieve_saving}}</b><span>fewer for SIEVE, the best of the newer policies, under the same scans</span></li>
 </ul>
-<p class="note">With half the database in memory, across five workloads and their variants. <a href="{{findings}}">How it's measured</a></p>
+<p class="note">With half the database in memory, on two workloads that scan whole tables: an online store that runs a sales report every 3,000 queries, and an analytics database. <a href="{{findings}}">How it's measured</a></p>
 
 <section aria-labelledby="see">
   <h2 id="see">See it</h2>

@@ -962,15 +962,16 @@ def check_sweep_readout(page: Page, sweep: dict, trace: Path, work: Path) -> lis
         if row["cmp"] != want:
             problems.append(f"readout, {row['name']}: {row['cmp']!r}, expected {want!r}")
     need = page.eval_on_selector_all("#readout .need", "ns => ns.map(n => n.textContent)")
-    if len(need) != 1 or not need[0].endswith(f"the memory to match {NAMES[best]}"):
-        return problems + [f"the readout's memory line is {need}, about {NAMES[best]}"]
-    shown = need[0].split("needs ")[1].split("×")[0]
-    if f"LRU needs {shown}× the memory to do as well" not in page.inner_text("#answer"):
-        problems.append("the top line and the readout give LRU different memory")
     point = next(p for p in sweep["points"] if p["policy"] == best and p["frames"] == sizes[half])
     frames = point["lru_frames"]
-    if shown != f"{frames / sizes[half]:.2g}":
-        problems.append(f"the readout says {shown}×, the sweep {frames} / {sizes[half]} frames")
+    ratio = frames / sizes[half]
+    more = f"{ratio:.2g}× the memory"
+    if more.startswith("1×"):  # which would read as no difference
+        more = f"{js_round(100 * (ratio - 1))}% more memory"
+    if need != [f"LRU needs {more} to match {NAMES[best]}"]:
+        problems.append(f"the readout says {need}, the sweep {frames} / {sizes[half]} frames")
+    if f"LRU needs {more} to do as well" not in page.inner_text("#answer"):
+        problems.append("the top line and the readout give LRU different memory")
     target = values[best]
     # the smallest pool where LRU reads no more: one frame less reads more
     if lru_disk_reads(trace, frames, sweep["queries"], work) > target + 1e-12:
